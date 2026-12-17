@@ -1,0 +1,8 @@
+# Federal Health scope. Status: live (drives the current Health pages).
+scope: health
+label: Federal Health
+status: live
+agency_list: health/config/health_agencies.txt   # one exact AusTender name per line
+aliases: config/health/agency_aliases.csv        # historical renames -> canonical name
+labour_hire_rules: atlas/gold/health/labour_hire.yaml   # to be extracted from the dashboard code
+reserved: false
