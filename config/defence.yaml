@@ -1,8 +1,0 @@
-# Defence scope. Status: live, legacy pipeline (not yet on the shared path).
-scope: defence
-label: Defence
-status: live
-domain_lookup: defence/config/defence_domain_lookup.csv   # division -> domain
-division_mapping: defence/config/NewDivisions.xlsx
-supplier_mapping: defence/config/supplier_mapping.xlsx
-reserved: false
