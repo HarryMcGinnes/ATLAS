@@ -74,7 +74,7 @@ jobs:
               # Same run: the part was uploaded earlier in this run.
               gh run download "$GITHUB_RUN_ID" --repo "$REPO" --name "site-part-$S" --dir "parts/site-part-$S"
             else
-            WF="build-$(echo "$S" | tr '_' '-').yml"
+              WF="build-$(echo "$S" | tr '_' '-').yml"
               RUN=""
               for CAND in $(gh run list --repo "$REPO" --workflow "$WF" --branch "$BRANCH" \
                 --status completed --limit 20 --json databaseId --jq '.[].databaseId'); do
