@@ -1,0 +1,103 @@
+name: Build scope (reusable)
+
+# Builds one agency scope and uploads its site part. Called by the build-<scope>
+# wrappers and by pipeline-full. Logic lives in scripts/build-scope.sh.
+
+on:
+  workflow_call:
+    inputs:
+      scope:
+        description: "Scope to build: health, defence, ato or other_government"
+        required: true
+        type: string
+      refresh_run_id:
+        description: "Run that produced the data artifacts. Empty = latest successful refresh."
+        required: false
+        type: string
+        default: ""
+    outputs:
+      built:
+        description: "true if the scope is live and a site part was uploaded"
+        value: ${{ jobs.build.outputs.built }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    name: Build ${{ inputs.scope }}
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+    env:
+      SCOPE: ${{ inputs.scope }}
+      REFRESH_RUN_ID: ${{ inputs.refresh_run_id }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyyaml pyarrow pandas plotly openpyxl
+
+      - name: Fetch data artifact
+        # Health prefers the ~15 MB inputs artifact and falls back to the full refresh.
+        # Other scopes use the full refresh artifact.
+        run: |
+          set -euo pipefail
+          if [ "$SCOPE" = "health" ]; then
+            NAMES="atlas-health-dashboard-inputs atlas-data-refresh"
+          else
+            NAMES="atlas-data-refresh"
+          fi
+
+          if [ -n "$REFRESH_RUN_ID" ]; then
+            RUNS="$REFRESH_RUN_ID"
+          else
+            RUNS=$(gh run list --repo "$REPO" --workflow refresh-bulk.yml \
+              --branch "$BRANCH" --status success --limit 30 \
+              --json databaseId --jq '.[].databaseId')
+          fi
+
+          for RUN in $RUNS; do
+            for NAME in $NAMES; do
+              COUNT=$(gh api "repos/$REPO/actions/runs/$RUN/artifacts" \
+                --jq "[.artifacts[] | select(.name == \"$NAME\" and .expired == false)] | length")
+              if [ "$COUNT" -gt 0 ]; then
+                echo "Using $NAME from run $RUN"
+                gh run download "$RUN" --repo "$REPO" --name "$NAME" --dir .
+                exit 0
+              fi
+            done
+          done
+          echo "No unexpired data artifact found for scope '$SCOPE'."
+          exit 1
+
+      - name: Build scope
+        id: build
+        run: scripts/build-scope.sh "$SCOPE"
+
+      - name: Validate site
+        if: steps.build.outputs.built == 'true'
+        run: python scripts/validate-scope.py "$SCOPE"
+
+      - name: Upload site part
+        if: steps.build.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-part-${{ inputs.scope }}
+          path: docs/${{ inputs.scope }}
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,61 @@
+name: Pipeline Full
+
+# One complete run: bulk refresh, every scope build, then one deploy.
+# Use this for a full rebuild. Day-to-day, rebuild one scope with its build-<scope> workflow.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    uses: ./.github/workflows/refresh-bulk.yml
+
+  build-health:
+    needs: refresh
+    uses: ./.github/workflows/_build-scope.yml
+    with:
+      scope: health
+      refresh_run_id: ${{ github.run_id }}
+
+  build-defence:
+    needs: refresh
+    uses: ./.github/workflows/_build-scope.yml
+    with:
+      scope: defence
+      refresh_run_id: ${{ github.run_id }}
+
+  build-ato:
+    needs: refresh
+    uses: ./.github/workflows/_build-scope.yml
+    with:
+      scope: ato
+      refresh_run_id: ${{ github.run_id }}
+
+  build-other-government:
+    needs: refresh
+    uses: ./.github/workflows/_build-scope.yml
+    with:
+      scope: other_government
+      refresh_run_id: ${{ github.run_id }}
+
+  deploy:
+    needs: [build-health, build-defence, build-ato, build-other-government]
+    if: >
+      always() &&
+      needs.build-health.result == 'success' &&
+      needs.build-defence.result == 'success' &&
+      needs.build-ato.result == 'success' &&
+      needs.build-other-government.result == 'success'
+    uses: ./.github/workflows/_deploy-site.yml
+    with:
+      mode: full

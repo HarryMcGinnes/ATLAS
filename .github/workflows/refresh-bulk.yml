@@ -1,0 +1,964 @@
+name: Bulk Refresh
+
+on:
+  workflow_dispatch:
+
+  # Lets the pipeline-full workflow call this as a reusable workflow.
+  workflow_call:
+
+  push:
+    branches:
+      - main
+    paths:
+      - "data/austender/monthly/*.csv"
+      - "pipeline/combine_financial_year_analysis.py"
+
+      - "defence/filter_defence.py"
+      - "defence/build_master.py"
+      - "defence/config/**"
+
+      - "health/filter_health.py"
+      - "health/build_master.py"
+      - "health/config/**"
+
+      - ".github/workflows/refresh-bulk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-atlas-data:
+    name: Build ATLAS datasets
+    runs-on: ubuntu-latest
+
+    env:
+      BASELINE_PATH: data/austender/baseline/austender_baseline.parquet
+      MONTHLY_DIR: data/austender/monthly
+
+      COMBINED_PATH: data/austender/combined/austender_combined.parquet
+
+      DEFENCE_RAW_PATH: defence/data/defence_contracts_raw.parquet
+      HEALTH_RAW_PATH: health/data/health_contracts_raw.parquet
+
+      DEFENCE_PROCESSED_DIR: defence/data/processed
+      DEFENCE_MASTER_PATH: defence/data/processed/master_defence_contracts.parquet
+
+      HEALTH_PROCESSED_DIR: health/data/processed
+      HEALTH_MASTER_PATH: health/data/processed/master_health_contracts.parquet
+
+      DEFENCE_DOMAIN_LOOKUP: defence/config/defence_domain_lookup.csv
+      DEFENCE_SUPPLIER_MAPPING: defence/config/supplier_mapping.xlsx
+
+      AUDIT_ROOT: audits/austender
+
+    steps:
+
+      # ============================================================
+      # CHECKOUT
+      # ============================================================
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ============================================================
+      # PYTHON
+      # ============================================================
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pandas pyarrow openpyxl
+
+      # ============================================================
+      # DIRECTORIES
+      # ============================================================
+
+      - name: Create pipeline directories
+        run: |
+          mkdir -p data/austender/baseline
+          mkdir -p data/austender/combined
+
+          mkdir -p defence/data
+          mkdir -p defence/data/processed
+
+          mkdir -p health/data
+          mkdir -p health/data/processed
+
+          mkdir -p audits/austender/combined
+          mkdir -p audits/austender/defence
+          mkdir -p audits/austender/health
+          mkdir -p audits/austender/health_master
+
+      # ============================================================
+      # HISTORICAL BASELINE
+      # ============================================================
+
+      - name: Download historical baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download atlas-data \
+            --pattern "austender_baseline.parquet" \
+            --dir data/austender/baseline \
+            --clobber
+
+      - name: Verify historical baseline
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          path = Path(
+              "data/austender/baseline/austender_baseline.parquet"
+          )
+
+          if not path.exists():
+              raise SystemExit(
+                  f"Baseline parquet not found: {path}"
+              )
+
+          df = pd.read_parquet(path)
+
+          print("Historical baseline")
+          print("-------------------")
+          print(f"Rows:    {len(df):,}")
+          print(f"Columns: {len(df.columns):,}")
+
+          if len(df) == 0:
+              raise SystemExit(
+                  "Historical baseline contains zero rows."
+              )
+
+          if "03. Contract Notice ID" not in df.columns:
+              raise SystemExit(
+                  "Historical baseline is missing "
+                  "'03. Contract Notice ID'."
+              )
+
+          print("Baseline validation: PASS")
+          PY
+
+      # ============================================================
+      # MONTHLY INPUTS
+      # ============================================================
+
+      - name: Inspect monthly FYA inputs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          monthly_dir = Path(
+              "data/austender/monthly"
+          )
+
+          files = sorted(
+              monthly_dir.glob(
+                  "financial_year_analysis_*.csv"
+              )
+          )
+
+          if not files:
+              raise SystemExit(
+                  "No canonical monthly FYA CSV files found."
+              )
+
+          required = {
+              "01. Agency Name",
+              "02. Contract Type",
+              "03. Contract Notice ID",
+              "15. Category Type",
+              "29. Supplier Name",
+              "35. Agency Division",
+              "36. Agency Branch",
+              "48. Value",
+          }
+
+          for path in files:
+
+              df = pd.read_csv(
+                  path,
+                  dtype=str,
+                  low_memory=False,
+                  encoding="utf-8-sig",
+              )
+
+              print(
+                  f"{path.name}: "
+                  f"{len(df):,} rows, "
+                  f"{len(df.columns)} columns"
+              )
+
+              if len(df.columns) != 48:
+                  raise SystemExit(
+                      f"{path.name}: expected 48 columns, "
+                      f"got {len(df.columns)}."
+                  )
+
+              missing = sorted(
+                  required - set(df.columns)
+              )
+
+              if missing:
+                  raise SystemExit(
+                      f"{path.name}: missing columns: "
+                      + ", ".join(missing)
+                  )
+
+          print("Monthly input validation: PASS")
+          PY
+
+      # ============================================================
+      # COMBINE
+      # ============================================================
+
+      - name: Build canonical AusTender dataset
+        run: |
+          python pipeline/combine_financial_year_analysis.py \
+            --baseline "$BASELINE_PATH" \
+            --monthly-dir "$MONTHLY_DIR" \
+            --output "$COMBINED_PATH" \
+            --audit-dir "$AUDIT_ROOT/combined"
+
+      - name: Validate canonical AusTender dataset
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          path = Path(
+              "data/austender/combined/austender_combined.parquet"
+          )
+
+          if not path.exists():
+              raise SystemExit(
+                  f"Combined parquet not created: {path}"
+              )
+
+          df = pd.read_parquet(path)
+
+          print()
+          print("ATLAS combined dataset")
+          print("----------------------")
+          print(f"Rows:    {len(df):,}")
+          print(f"Columns: {len(df.columns):,}")
+
+          if len(df) == 0:
+              raise SystemExit(
+                  "Combined dataset contains zero rows."
+              )
+
+          print("Combined dataset validation: PASS")
+          PY
+
+      # ============================================================
+      # DEFENCE RAW
+      # ============================================================
+
+      - name: Build Defence raw market
+        run: |
+          python defence/filter_defence.py \
+            --input "$COMBINED_PATH" \
+            --output "$DEFENCE_RAW_PATH" \
+            --audit-dir "$AUDIT_ROOT/defence"
+
+      - name: Validate Defence raw market
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          path = Path(
+              "defence/data/defence_contracts_raw.parquet"
+          )
+
+          if not path.exists():
+              raise SystemExit(
+                  f"Defence parquet not created: {path}"
+              )
+
+          df = pd.read_parquet(path)
+
+          print()
+          print("Defence raw market")
+          print("------------------")
+          print(f"Rows: {len(df):,}")
+
+          if len(df) == 0:
+              raise SystemExit(
+                  "Defence filter produced zero rows."
+              )
+
+          print("Defence raw validation: PASS")
+          PY
+
+      # ============================================================
+      # HEALTH RAW
+      # ============================================================
+
+      - name: Build Health raw market
+        run: |
+          python health/filter_health.py \
+            --input "$COMBINED_PATH" \
+            --output "$HEALTH_RAW_PATH" \
+            --audit-dir "$AUDIT_ROOT/health"
+
+      - name: Validate Health raw market
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          path = Path(
+              "health/data/health_contracts_raw.parquet"
+          )
+
+          if not path.exists():
+              raise SystemExit(
+                  f"Health parquet not created: {path}"
+              )
+
+          df = pd.read_parquet(path)
+
+          print()
+          print("Health raw market")
+          print("-----------------")
+          print(f"Rows: {len(df):,}")
+          print(f"Columns: {len(df.columns):,}")
+
+          if len(df) == 0:
+              raise SystemExit(
+                  "Health filter produced zero rows."
+              )
+
+          print("Health raw validation: PASS")
+          PY
+
+      # ============================================================
+      # DEFENCE CONFIG
+      # ============================================================
+
+      - name: Validate Defence master config
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          required = [
+              Path(
+                  "defence/config/defence_domain_lookup.csv"
+              ),
+              Path(
+                  "defence/config/supplier_mapping.xlsx"
+              ),
+          ]
+
+          for path in required:
+
+              if not path.exists():
+                  raise SystemExit(
+                      f"Missing Defence config file: {path}"
+                  )
+
+              print(f"Found: {path}")
+
+          print("Defence master config validation: PASS")
+          PY
+
+      # ============================================================
+      # DEFENCE MASTER
+      # ============================================================
+
+      - name: Build Defence classified master
+        run: |
+          python defence/build_master.py \
+            --input "$DEFENCE_RAW_PATH" \
+            --output-dir "$DEFENCE_PROCESSED_DIR" \
+            --domain-lookup "$DEFENCE_DOMAIN_LOOKUP" \
+            --supplier-mapping "$DEFENCE_SUPPLIER_MAPPING"
+
+      # ============================================================
+      # DEFENCE MASTER DEBUG
+      # ============================================================
+
+      - name: Inspect Defence classified master schema
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          path = Path(
+              "defence/data/processed/master_defence_contracts.parquet"
+          )
+
+          if not path.exists():
+              raise SystemExit(
+                  f"Defence master not created: {path}"
+              )
+
+          df = pd.read_parquet(path)
+
+          print()
+          print("Defence classified master")
+          print("-------------------------")
+          print(f"Rows:    {len(df):,}")
+          print(f"Columns: {len(df.columns):,}")
+          print()
+          print("COLUMN LIST")
+          print("-----------")
+
+          for i, col in enumerate(df.columns, start=1):
+              print(f"{i:03d}: {col}")
+          PY
+
+      # ============================================================
+      # DEFENCE MASTER VALIDATION
+      # ============================================================
+
+      - name: Validate Defence classified master
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          path = Path(
+              "defence/data/processed/master_defence_contracts.parquet"
+          )
+
+          df = pd.read_parquet(path)
+
+          if len(df) == 0:
+              raise SystemExit(
+                  "Defence master contains zero rows."
+              )
+
+          columns_lower = {
+              str(c).strip().lower(): c
+              for c in df.columns
+          }
+
+          def find_any(candidates):
+              for candidate in candidates:
+                  key = candidate.strip().lower()
+
+                  if key in columns_lower:
+                      return columns_lower[key]
+
+              return None
+
+          supplier_col = find_any([
+              "supplier_group",
+              "Supplier Group",
+          ])
+
+          service_col = find_any([
+              "Service Offering",
+              "service_offering",
+              "service offering",
+              "capability",
+              "Capability",
+              "Market Segment",
+              "market_segment",
+          ])
+
+          domain_col = find_any([
+              "Domain",
+              "domain",
+              "Defence Domain",
+              "defence_domain",
+          ])
+
+          print()
+          print("Resolved Defence dashboard schema")
+          print("---------------------------------")
+          print(f"Supplier group:   {supplier_col}")
+          print(f"Service Offering: {service_col}")
+          print(f"Domain:           {domain_col}")
+
+          missing = []
+
+          if supplier_col is None:
+              missing.append(
+                  "supplier_group"
+              )
+
+          if service_col is None:
+              missing.append(
+                  "Service Offering"
+              )
+
+          if domain_col is None:
+              missing.append(
+                  "Domain"
+              )
+
+          if missing:
+              raise SystemExit(
+                  "Defence master missing required "
+                  "dashboard concepts: "
+                  + ", ".join(missing)
+              )
+
+          # Create canonical aliases if the master currently
+          # uses legacy / alternate field names.
+          changed = False
+
+          if "supplier_group" not in df.columns:
+              df["supplier_group"] = df[supplier_col]
+              changed = True
+
+          if "Service Offering" not in df.columns:
+              df["Service Offering"] = df[service_col]
+              changed = True
+
+          if "Domain" not in df.columns:
+              df["Domain"] = df[domain_col]
+              changed = True
+
+          if changed:
+              df.to_parquet(
+                  path,
+                  index=False,
+              )
+
+              print()
+              print(
+                  "Canonical Defence dashboard aliases "
+                  "were added to the master."
+              )
+
+          print()
+          print("Defence master validation: PASS")
+          PY
+
+      # ============================================================
+      # HEALTH MASTER
+      # ============================================================
+
+      - name: Build Health classified master
+        run: |
+          python health/build_master.py \
+            --input "$HEALTH_RAW_PATH" \
+            --output-dir "$HEALTH_PROCESSED_DIR" \
+            --audit-dir "$AUDIT_ROOT/health_master"
+
+      # ============================================================
+      # ATLAS HEALTH SILVER
+      # ============================================================
+
+      - name: Build ATLAS Bronze
+        run: |
+          python atlas/bronze/ingest.py \
+            --baseline "$BASELINE_PATH" \
+            --monthly-dir "$MONTHLY_DIR"
+
+      - name: Build ATLAS Silver Core
+        run: |
+          python atlas/silver/core/normalise.py \
+            --bronze-dir data/bronze/austender \
+            --output data/silver/core/austender_contracts.parquet
+
+      - name: Build Health Silver Industry
+        run: |
+          python atlas/silver/industry/health/classify.py \
+            --input data/silver/core/austender_contracts.parquet \
+            --agency-config health/config/health_agencies.txt \
+            --aliases config/health/agency_aliases.csv \
+            --output data/silver/industry/health/health_contracts.parquet
+
+
+      - name: Verify Health Silver input
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          path = Path(
+              "data/silver/industry/health/health_contracts.parquet"
+          )
+
+          assert path.is_file(), f"Missing Health Silver: {path}"
+
+          df = pd.read_parquet(path)
+
+          assert not df.empty, "Health Silver is empty"
+          assert df["CN ID"].is_unique, "Duplicate Health CN IDs"
+
+          print(f"Health Silver ready: {len(df):,} contracts")
+          PY
+
+      # ============================================================
+      # HEALTH GOLD -> DASHBOARD MASTER
+      # ============================================================
+
+      - name: Build Health Gold
+        run: |
+          python atlas/gold/health/classify.py \
+            --input data/silver/industry/health/health_contracts.parquet \
+            --output data/gold/health/health_classified.parquet \
+            --audit-dir audits/gold/health
+
+      - name: Synchronise Health Gold with dashboard master
+        run: |
+          python - <<'PY'
+          import pandas as pd
+          from pathlib import Path
+
+          master_path = Path(
+              "health/data/processed/master_health_contracts.parquet"
+          )
+          gold_path = Path(
+              "data/gold/health/health_classified.parquet"
+          )
+
+          master = pd.read_parquet(master_path)
+          gold = pd.read_parquet(gold_path)
+
+          key = "CN ID"
+
+          if master[key].isna().any() or gold[key].isna().any():
+              raise RuntimeError("Missing Health CN IDs")
+
+          if master[key].duplicated().any():
+              raise RuntimeError("Duplicate Health master CN IDs")
+
+          if gold[key].duplicated().any():
+              raise RuntimeError("Duplicate Health Gold CN IDs")
+
+          required = [
+              "is_addressable",
+              "service_offering",
+              "is_accenture",
+              "supplier_group",
+          ]
+          missing = [c for c in required if c not in gold]
+          if missing:
+              raise RuntimeError(f"Missing Gold fields: {missing}")
+
+          # Verify identical contract populations and values.
+          old = master.set_index(key)
+          new = gold.set_index(key)
+
+          if set(old.index) != set(new.index):
+              raise RuntimeError(
+                  "Health master and Gold CN populations differ"
+              )
+
+          old_values = pd.to_numeric(
+              old["Value"], errors="coerce"
+          ).fillna(0)
+          new_values = pd.to_numeric(
+              new["Value"], errors="coerce"
+          ).fillna(0)
+
+          if not (
+              (old_values.sort_index() -
+               new_values.sort_index()).abs() < 0.01
+          ).all():
+              raise RuntimeError(
+                  "Health master and Gold contract values differ"
+              )
+
+          fields = [
+              "is_addressable",
+              "addressability",
+              "addressability_confidence",
+              "addressability_reason",
+              "service_offering",
+              "service_offering_confidence",
+              "classification_review_required",
+              "is_accenture",
+              "supplier_group",
+              "cn_family_start_date",
+              "cn_family_end_date",
+              "cn_family_date_status",
+          ]
+
+          for field in fields:
+              if field in gold.columns:
+                  master[field] = master[key].map(new[field])
+
+          master["Service Offering"] = master["service_offering"]
+
+          # Ensure non-addressable contracts have no SO.
+          addr = master["is_addressable"].fillna(False).astype(bool)
+          master.loc[~addr, "Service Offering"] = pd.NA
+          master.loc[~addr, "service_offering"] = pd.NA
+
+          master.to_parquet(master_path, index=False)
+
+          print("Health dashboard master synchronised")
+          print(f"Contracts: {len(master):,}")
+          print(f"Addressable: {addr.sum():,}")
+          print(
+              f"TAM: A${master.loc[addr, 'Value'].sum()/1e9:.3f}B"
+          )
+          PY
+
+
+
+      # ============================================================
+      # HEALTH MASTER VALIDATION
+      # ============================================================
+
+      - name: Validate Health classified master
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pandas as pd
+
+          path = Path(
+              "health/data/processed/master_health_contracts.parquet"
+          )
+
+          if not path.exists():
+              raise SystemExit(
+                  f"Health master not created: {path}"
+              )
+
+          df = pd.read_parquet(path)
+
+          print()
+          print("Health classified master")
+          print("------------------------")
+          print(f"Rows:    {len(df):,}")
+          print(f"Columns: {len(df.columns):,}")
+
+          if len(df) == 0:
+              raise SystemExit(
+                  "Health master contains zero rows."
+              )
+
+          required = [
+              "supplier_group",
+              "is_accenture",
+              "is_addressable",
+              "addressability",
+              "addressability_confidence",
+              "Service Offering",
+              "classification_review_required",
+          ]
+
+          missing = [
+              col
+              for col in required
+              if col not in df.columns
+          ]
+
+          if missing:
+              raise SystemExit(
+                  "Health master missing columns: "
+                  + ", ".join(missing)
+              )
+
+          addressable = (
+              df["is_addressable"]
+              .fillna(False)
+              .astype(bool)
+          )
+
+          accenture = (
+              df["is_accenture"]
+              .fillna(False)
+              .astype(bool)
+          )
+
+          invalid_accenture = (
+              accenture
+              & ~addressable
+          )
+
+          if invalid_accenture.any():
+              raise SystemExit(
+                  "Health invariant failed: "
+                  f"{int(invalid_accenture.sum()):,} "
+                  "Accenture rows are non-addressable."
+              )
+
+          invalid_so = (
+              ~addressable
+              & df["Service Offering"].notna()
+          )
+
+          if invalid_so.any():
+              raise SystemExit(
+                  "Health invariant failed: "
+                  f"{int(invalid_so.sum()):,} "
+                  "non-addressable rows have "
+                  "a Service Offering."
+              )
+
+          value = pd.to_numeric(
+              df["Value"],
+              errors="coerce",
+          ).fillna(0)
+
+          total = float(
+              value.sum()
+          )
+
+          tam = float(
+              value[addressable].sum()
+          )
+
+          acc = float(
+              value[accenture].sum()
+          )
+
+          unresolved = (
+              addressable
+              & df["Service Offering"].isna()
+          )
+
+          print()
+          print(
+              f"Health procurement: "
+              f"A${total / 1e9:,.2f}B"
+          )
+
+          print(
+              f"Addressable TAM: "
+              f"A${tam / 1e9:,.2f}B"
+          )
+
+          print(
+              f"Addressable share: "
+              f"{tam / total * 100 if total else 0:.1f}%"
+          )
+
+          print(
+              f"Accenture wins: "
+              f"A${acc / 1e9:,.3f}B"
+          )
+
+          print(
+              f"Addressable rows: "
+              f"{int(addressable.sum()):,}"
+          )
+
+          print(
+              f"Unresolved SO rows: "
+              f"{int(unresolved.sum()):,}"
+          )
+
+          print()
+          print("Health master validation: PASS")
+          PY
+
+      # ============================================================
+      # FINAL SUMMARY
+      # ============================================================
+
+      - name: ATLAS data summary
+        run: |
+          python - <<'PY'
+          import pandas as pd
+
+          combined = pd.read_parquet(
+              "data/austender/combined/austender_combined.parquet"
+          )
+
+          defence = pd.read_parquet(
+              "defence/data/defence_contracts_raw.parquet"
+          )
+
+          health = pd.read_parquet(
+              "health/data/health_contracts_raw.parquet"
+          )
+
+          defence_master = pd.read_parquet(
+              "defence/data/processed/master_defence_contracts.parquet"
+          )
+
+          health_master = pd.read_parquet(
+              "health/data/processed/master_health_contracts.parquet"
+          )
+
+          print()
+          print("====================================")
+          print("ATLAS DATA REFRESH COMPLETE")
+          print("====================================")
+          print(
+              f"Combined:       "
+              f"{len(combined):,} rows"
+          )
+          print(
+              f"Defence raw:    "
+              f"{len(defence):,} rows"
+          )
+          print(
+              f"Health raw:     "
+              f"{len(health):,} rows"
+          )
+          print(
+              f"Defence master: "
+              f"{len(defence_master):,} rows"
+          )
+          print(
+              f"Health master:  "
+              f"{len(health_master):,} rows"
+          )
+          print("====================================")
+          PY
+
+      # ============================================================
+      # ARTIFACT
+      # ============================================================
+
+      - name: Upload refreshed ATLAS datasets
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-data-refresh
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            data/austender/combined/austender_combined.parquet
+            
+            data/gold/health/health_classified.parquet
+            audits/gold/health/health_unresolved_so_queue.csv
+
+
+            defence/data/defence_contracts_raw.parquet
+            defence/data/processed/**
+
+            health/data/health_contracts_raw.parquet
+            health/data/processed/**
+
+            audits/austender/combined/**
+            audits/austender/defence/**
+            audits/austender/health/**
+            audits/austender/health_master/**
+
+      # ============================================================
+      # HEALTH DASHBOARD INPUTS (small download for local review)
+      # ============================================================
+
+      - name: Stage Health dashboard inputs
+        run: |
+          mkdir -p dashboard-inputs/health/data/processed
+          mkdir -p dashboard-inputs/data/gold/health
+          mkdir -p dashboard-inputs/audits/austender/health_master
+
+          cp health/data/processed/master_health_contracts.parquet \
+             dashboard-inputs/health/data/processed/
+          cp data/gold/health/health_classified.parquet \
+             dashboard-inputs/data/gold/health/
+          cp audits/austender/health_master/health_master_summary.json \
+             dashboard-inputs/audits/austender/health_master/
+
+          echo "Staged Health dashboard inputs:"
+          find dashboard-inputs -type f -exec ls -lh {} \;
+
+      - name: Upload Health dashboard inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-health-dashboard-inputs
+          retention-days: 7
+          if-no-files-found: error
+          path: dashboard-inputs/**

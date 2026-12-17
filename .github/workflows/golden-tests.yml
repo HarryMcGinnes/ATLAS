@@ -11,7 +11,7 @@ on:
       - "health/dashboards/**"
   workflow_run:
     workflows:
-      - "Refresh ATLAS Data"
+      - "Bulk Refresh"
     types:
       - completed
   workflow_dispatch:

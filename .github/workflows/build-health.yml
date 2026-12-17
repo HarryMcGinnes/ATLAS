@@ -1,0 +1,36 @@
+name: Build Health
+
+# Rebuilds one agency scope and publishes the full site (other scopes keep their latest build).
+# Runs after a Bulk Refresh, or on demand. Logic: _build-scope.yml and _deploy-site.yml.
+
+on:
+  workflow_run:
+    workflows: ["Bulk Refresh"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    uses: ./.github/workflows/_build-scope.yml
+    with:
+      scope: health
+      refresh_run_id: ${{ github.event.workflow_run.id || '' }}
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    uses: ./.github/workflows/_deploy-site.yml
+    with:
+      mode: single
+      own_scope: health

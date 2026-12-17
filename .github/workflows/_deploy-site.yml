@@ -1,0 +1,110 @@
+name: Deploy site (reusable)
+
+# Assembles and deploys the full Pages site.
+#   mode: full    every live scope comes from the current run (pipeline-full).
+#   mode: single  own_scope comes from the current run; the other live scopes come
+#                 from their latest successful build, so a single-scope rebuild
+#                 never removes another scope's pages.
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: "full or single"
+        required: true
+        type: string
+      own_scope:
+        description: "The scope just built (single mode)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  deploy:
+    name: Assemble and deploy (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      MODE: ${{ inputs.mode }}
+      OWN: ${{ inputs.own_scope }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pyyaml
+        run: pip install pyyaml
+
+      - name: Fetch site parts
+        run: |
+          set -euo pipefail
+          mkdir -p parts
+          LIVE=$(python3 -c "
+          from pathlib import Path
+          import yaml
+          out = []
+          for p in sorted(Path('config/scopes').glob('*.yaml')):
+              c = yaml.safe_load(p.read_text(encoding='utf-8'))
+              if c.get('status') == 'live':
+                  out.append(c['scope'])
+          print(' '.join(out))")
+          echo "Live scopes: $LIVE"
+
+          for S in $LIVE; do
+            if [ "$MODE" = "full" ] || [ "$S" = "$OWN" ]; then
+              # Same run: the part was uploaded earlier in this run.
+              gh run download "$GITHUB_RUN_ID" --repo "$REPO" --name "site-part-$S" --dir "parts/site-part-$S"
+            else
+              WF="build-$(echo "$S" | tr '_' '-').yml"
+              RUN=$(gh run list --repo "$REPO" --workflow "$WF" --branch "$BRANCH" \
+                --status success --limit 20 --json databaseId --jq '.[0].databaseId')
+              if [ -z "$RUN" ] || [ "$RUN" = "null" ]; then
+                echo "No successful build found for live scope '$S' ($WF)."; exit 1
+              fi
+              gh run download "$RUN" --repo "$REPO" --name "site-part-$S" --dir "parts/site-part-$S"
+            fi
+          done
+
+      - name: Assemble site
+        run: python scripts/assemble-site.py parts
+
+      - name: Validate live scopes
+        run: |
+          set -euo pipefail
+          for S in $(python3 -c "
+          from pathlib import Path
+          import yaml
+          print(' '.join(c['scope'] for c in (yaml.safe_load(p.read_text(encoding='utf-8')) for p in sorted(Path('config/scopes').glob('*.yaml'))) if c.get('status') == 'live'))"); do
+            python scripts/validate-scope.py "$S"
+          done
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
