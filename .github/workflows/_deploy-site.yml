@@ -74,11 +74,16 @@ jobs:
               # Same run: the part was uploaded earlier in this run.
               gh run download "$GITHUB_RUN_ID" --repo "$REPO" --name "site-part-$S" --dir "parts/site-part-$S"
             else
-              WF="build-$(echo "$S" | tr '_' '-').yml"
-              RUN=$(gh run list --repo "$REPO" --workflow "$WF" --branch "$BRANCH" \
-                --status success --limit 20 --json databaseId --jq '.[0].databaseId')
-              if [ -z "$RUN" ] || [ "$RUN" = "null" ]; then
-                echo "No successful build found for live scope '$S' ($WF)."; exit 1
+            WF="build-$(echo "$S" | tr '_' '-').yml"
+              RUN=""
+              for CAND in $(gh run list --repo "$REPO" --workflow "$WF" --branch "$BRANCH" \
+                --status completed --limit 20 --json databaseId --jq '.[].databaseId'); do
+                COUNT=$(gh api "repos/$REPO/actions/runs/$CAND/artifacts" \
+                  --jq "[.artifacts[] | select(.name == \"site-part-$S\" and .expired == false)] | length")
+                if [ "$COUNT" -gt 0 ]; then RUN="$CAND"; break; fi
+              done
+              if [ -z "$RUN" ]; then
+                echo "No build with a site part found for '$S' ($WF)."; exit 1
               fi
               gh run download "$RUN" --repo "$REPO" --name "site-part-$S" --dir "parts/site-part-$S"
             fi
