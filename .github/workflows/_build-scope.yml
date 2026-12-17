@@ -87,8 +87,7 @@ jobs:
 
       - name: Build scope
         id: build
-        run: scripts/build-scope.sh "$SCOPE"
-
+        run: bash scripts/build-scope.sh "$SCOPE"
       - name: Validate site
         if: steps.build.outputs.built == 'true'
         run: python scripts/validate-scope.py "$SCOPE"
