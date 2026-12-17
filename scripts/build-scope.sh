@@ -11,6 +11,7 @@ set -euo pipefail
 SCOPE="${1:?usage: build-scope.sh <scope>}"
 CONFIG="config/scopes/${SCOPE}.yaml"
 SITE_DIR="docs/${SCOPE}"
+rm -rf "$SITE_DIR"
 
 [ -f "$CONFIG" ] || { echo "No scope config: $CONFIG"; exit 1; }
 
