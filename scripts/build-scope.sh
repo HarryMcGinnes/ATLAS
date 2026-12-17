@@ -40,6 +40,7 @@ case "$SCOPE" in
     python defence/dashboards/CompetitiveIntelligence.py --input "$MASTER" --output-dir "$SITE_DIR"
     python defence/dashboards/ContractExplorer.py --input "$MASTER" --output-dir "$SITE_DIR" --value-mode total
     python defence/dashboards/ServiceOfferingGrowth.py --input "$MASTER" --output-dir "$SITE_DIR" --value-mode total
+    cp "$SITE_DIR/DefenceTAM.html" "$SITE_DIR/index.html"
     mkdir -p audits/austender/defence_published
     mv docs/defence/*.csv audits/austender/defence_published/ 2>/dev/null || true
     ;;
