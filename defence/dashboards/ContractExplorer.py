@@ -468,78 +468,79 @@ def safe_str(value: object, fallback: str = "") -> str:
     return str(value).strip()
 
 
+COMPACT_COLS = [
+    "agency", "division", "branch", "domain", "supplier", "capability", "rp", "re",
+    "description", "category", "method", "ext", "legacy", "contract_id",
+    "addressable", "value", "total", "start", "end", "inferred",
+]
+DICT_FOR_COL = {
+    "agency": "agency", "division": "division", "branch": "branch", "domain": "domain",
+    "supplier": "supplier", "capability": "capability", "rp": "rp", "re": "re",
+    "description": "description", "category": "category", "method": "method",
+    "ext": "ext", "legacy": "legacy", "start": "date", "end": "date",
+}
+
+
+class _Dictionary:
+    def __init__(self) -> None:
+        self.values: list = []
+        self._index: dict = {}
+
+    def code(self, value) -> int:
+        if value not in self._index:
+            self._index[value] = len(self.values)
+            self.values.append(value)
+        return self._index[value]
+
+
+def _iso(value: object) -> str:
+    return "" if value is None or pd.isna(value) else pd.Timestamp(value).strftime("%Y-%m-%d")
+
+
 def build_payload(df: pd.DataFrame) -> dict[str, object]:
     extensions_col = first_existing(df, EXTENSIONS_CANDIDATES)
+    dicts = {name: _Dictionary() for name in set(DICT_FOR_COL.values())}
+    rows: list[list] = []
 
-    records: list[dict[str, object]] = []
     for _, row in df.iterrows():
-        record = {
-            "is_addressable": bool(row.get("is_addressable", False)),
+        division = safe_str(row.get("_division"), "Unspecified division")
+        branch = safe_str(row.get("_branch"), "Unspecified branch")
+        original = safe_str(row.get("_division_original"))
+        legacy = original if original and original != division else ""
+        values = {
             "agency": safe_str(row.get(AGENCY_COL), "Unknown agency"),
-            "division": safe_str(row.get("_division"), "Unspecified division"),
-            "division_original": safe_str(row.get("_division_original")),
-            "legacy_org_identifier": (
-                safe_str(row.get("_division_original"))
-                if safe_str(row.get("_division_original"))
-                and safe_str(row.get("_division_original")) != safe_str(row.get("_division"))
-                else ""
-            ),
-            "branch": safe_str(row.get("_branch"), "Unspecified branch"),
+            "division": division,
+            "branch": branch,
             "domain": safe_str(row.get(DOMAIN_COL), "Unmapped"),
-            "procuring_entity": (
-                (
-                    safe_str(row.get("_division"))
-                    if safe_str(row.get("_division")).lower()
-                    not in {"", "unspecified division", "unknown division"}
-                    else "(blank)"
-                )
-                + " > "
-                + (
-                    safe_str(row.get("_branch"))
-                    if safe_str(row.get("_branch")).lower()
-                    not in {"", "unspecified branch", "unknown branch"}
-                    else "(blank)"
-                )
-                + (
-                    " [Historical division: " + safe_str(row.get("_division_original")) + "]"
-                    if safe_str(row.get("_division_original"))
-                    and safe_str(row.get("_division_original")) != safe_str(row.get("_division"))
-                    else ""
-                )
-            ),
-            "financial_year": safe_str(row.get(FY_COL), "Unknown FY"),
-            "fy_start": int(row["_fy_start"]) if pd.notna(row.get("_fy_start")) else None,
-            "contract_id": safe_str(row.get(CN_ID_COL)),
-            "description": safe_str(row.get(DESCRIPTION_COL)),
             "supplier": safe_str(row.get("_supplier"), "Unknown supplier"),
             "capability": safe_str(row.get(CAPABILITY_COL), "Unclassified"),
-            "reinvention_partner": safe_str(row.get(RP_COL), "Unclassified"),
-            "reinvention_engine": safe_str(row.get(RE_COL), "Unclassified"),
-            "value": float(row.get("_value", 0) or 0),
-            "total_value": float(row.get("_total_value", 0) or 0),
-            "start_date": fmt_date(row.get("_start")) + (" (inferred)" if bool(row.get("_date_inferred", False)) else ""),
-            "end_date": fmt_date(row.get("_end")),
-            "start_date_iso": (
-                pd.Timestamp(row.get("_start")).strftime("%Y-%m-%d")
-                if pd.notna(row.get("_start"))
-                else ""
-            ),
-            "end_date_iso": (
-                pd.Timestamp(row.get("_end")).strftime("%Y-%m-%d")
-                if pd.notna(row.get("_end"))
-                else ""
-            ),
-            "duration_days": (
-                float(row["_duration_days"])
-                if pd.notna(row.get("_duration_days"))
-                else None
-            ),
-            "duration_label": fmt_duration(row.get("_duration_days")),
-            "procurement_method": safe_str(row.get(PROCUREMENT_METHOD_COL)),
+            "rp": safe_str(row.get(RP_COL), "Unclassified"),
+            "re": safe_str(row.get(RE_COL), "Unclassified"),
+            "description": safe_str(row.get(DESCRIPTION_COL)),
             "category": safe_str(row.get(CATEGORY_COL)),
-            "extensions": safe_str(row.get(extensions_col)) if extensions_col else "",
+            "method": safe_str(row.get(PROCUREMENT_METHOD_COL)),
+            "ext": safe_str(row.get(extensions_col)) if extensions_col else "",
+            "legacy": legacy,
+            "start": _iso(row.get("_start")),
+            "end": _iso(row.get("_end")),
         }
-        records.append(record)
+
+        def d(field: str, key: str) -> int:
+            return dicts[field].code(values[key])
+
+        rows.append([
+            d("agency", "agency"), d("division", "division"), d("branch", "branch"),
+            d("domain", "domain"), d("supplier", "supplier"), d("capability", "capability"),
+            d("rp", "rp"), d("re", "re"), d("description", "description"),
+            d("category", "category"), d("method", "method"), d("ext", "ext"),
+            d("legacy", "legacy"),
+            safe_str(row.get(CN_ID_COL)),
+            1 if bool(row.get("is_addressable", False)) else 0,
+            round(float(row.get("_value", 0) or 0), 2),
+            round(float(row.get("_total_value", 0) or 0), 2),
+            d("date", "start"), d("date", "end"),
+            1 if bool(row.get("_date_inferred", False)) else 0,
+        ])
 
     agencies = sorted(df[AGENCY_COL].dropna().astype(str).unique().tolist())
     domains = sorted(df[DOMAIN_COL].dropna().astype(str).unique().tolist())
@@ -550,20 +551,91 @@ def build_payload(df: pd.DataFrame) -> dict[str, object]:
     )
 
     return {
-        "records": records,
+        "cols": COMPACT_COLS,
+        "dict": {name: d.values for name, d in dicts.items()},
+        "rows": rows,
         "agencies": agencies,
         "domains": domains,
         "hierarchy": [
-            {
-                "agency": str(r[AGENCY_COL]),
-                "division": str(r["_division"]),
-                "branch": str(r["_branch"]),
-            }
+            {"agency": str(r[AGENCY_COL]), "division": str(r["_division"]), "branch": str(r["_branch"])}
             for _, r in hierarchy.iterrows()
         ],
     }
+DECODER_JS = r"""
+function decodeAtlasData(raw) {
+  const idx = {};
+  raw.cols.forEach((n, i) => { idx[n] = i; });
+  const DICT_FOR = {agency:'agency',division:'division',branch:'branch',domain:'domain',
+    supplier:'supplier',capability:'capability',rp:'rp',re:'re',description:'description',
+    category:'category',method:'method',ext:'ext',legacy:'legacy',start:'date',end:'date'};
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const fmtDate = iso => {
+    if (!iso) return '';
+    const p = iso.split('-').map(Number);
+    return String(p[2]).padStart(2,'0') + ' ' + MONTHS[p[1]-1] + ' ' + p[0];
+  };
+  const dayDiff = (a, b) =>
+    (Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000;
+  const fmtDur = d => {
+    if (d === null || d === undefined || !isFinite(d)) return '';
+    const y = d / 365.25;
+    if (y >= 2) return y.toFixed(1) + ' yrs';
+    if (y >= 1) return y.toFixed(2) + ' yrs';
+    return Math.round(d) + ' days';
+  };
+  const blankDiv = ['', 'unspecified division', 'unknown division'];
+  const blankBr = ['', 'unspecified branch', 'unknown branch'];
 
+  const records = raw.rows.map(row => {
+    const get = n => row[idx[n]];
+    const text = n => raw.dict[DICT_FOR[n]][get(n)];
+    const division = text('division');
+    const branch = text('branch');
+    const legacy = text('legacy');
+    const start = text('start');
+    const end = text('end');
+    const inferred = get('inferred') === 1;
+    const duration = (start && end && end >= start) ? dayDiff(start, end) : null;
+    const dn = blankDiv.includes(division.toLowerCase()) ? '(blank)' : division;
+    const bn = blankBr.includes(branch.toLowerCase()) ? '(blank)' : branch;
+    return {
+      is_addressable: get('addressable') === 1,
+      agency: text('agency'),
+      division: division,
+      branch: branch,
+      domain: text('domain'),
+      division_original: legacy || division,
+      legacy_org_identifier: legacy,
+      procuring_entity: dn + ' > ' + bn +
+        (legacy ? ' [Historical division: ' + legacy + ']' : ''),
+      contract_id: get('contract_id'),
+      description: text('description'),
+      supplier: text('supplier'),
+      capability: text('capability'),
+      reinvention_partner: text('rp'),
+      reinvention_engine: text('re'),
+      value: get('value'),
+      total_value: get('total'),
+      start_date: fmtDate(start) + (inferred ? ' (inferred)' : ''),
+      end_date: fmtDate(end),
+      start_date_iso: start,
+      end_date_iso: end,
+      duration_days: duration,
+      duration_label: fmtDur(duration),
+      procurement_method: text('method'),
+      category: text('category'),
+      extensions: text('ext'),
+    };
+  });
 
+  return {
+    records: records,
+    agencies: raw.agencies,
+    domains: raw.domains,
+    hierarchy: raw.hierarchy,
+  };
+}
+"""
 def build_html(payload: dict[str, object], output_path: Path, value_mode: str) -> None:
     agencies = payload["agencies"]
     all_agencies_label = "All Defence agencies"
@@ -584,7 +656,7 @@ def build_html(payload: dict[str, object], output_path: Path, value_mode: str) -
         if value_mode == "total"
         else "Annualised contract value"
     )
-
+    safe_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     html = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -1084,7 +1156,9 @@ tbody tr:hover {{ background:#FCFCFD; }}
 </div>
 
 <script>
-const DATA = {json.dumps(payload, ensure_ascii=False)};
+{DECODER_JS}
+const RAW = {safe_json};
+const DATA = decodeAtlasData(RAW);
 const ALL_AGENCIES = "All Defence agencies";
 const ALL_DOMAINS = "All domains";
 const DEFAULT_AGENCY = {json.dumps(default_agency)};
