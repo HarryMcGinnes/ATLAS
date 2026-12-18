@@ -41,6 +41,7 @@ case "$SCOPE" in
     python defence/dashboards/ContractExplorer.py --input "$MASTER" --output-dir "$SITE_DIR" --value-mode total
     python defence/dashboards/ServiceOfferingGrowth.py --input "$MASTER" --output-dir "$SITE_DIR" --value-mode total
     python3 scripts/build-defence-index.py "$SITE_DIR"
+    python3 scripts/apply-nav.py "$SITE_DIR" defence "Dashboard last refreshed: $(TZ=Australia/Sydney date '+%d %b %Y %H:%M %Z')"
     mkdir -p audits/austender/defence_published
     mv docs/defence/*.csv audits/austender/defence_published/ 2>/dev/null || true
     ;;
