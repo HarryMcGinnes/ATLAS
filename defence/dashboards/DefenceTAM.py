@@ -6,9 +6,15 @@ import json
 import re
 from difflib import SequenceMatcher
 from pathlib import Path
+
+AUDIT_DIR = Path(__file__).resolve().parents[2] / "audits" / "austender" / "defence_published"
+AUDIT_DIR.mkdir(parents=True, exist_ok=True)
 from typing import Iterable
 
 import pandas as pd
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from atlas.shared.navigation import apply_navigation
 import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
@@ -650,7 +656,7 @@ def export_defence_scope_audit(original_df: pd.DataFrame, filtered_df: pd.DataFr
         .reset_index()
         .sort_values(["_scope", "value"], ascending=[True, False])
     )
-    audit.to_csv(output_dir / "defence_scope_audit_by_agency.csv", index=False)
+    audit.to_csv(AUDIT_DIR / "defence_scope_audit_by_agency.csv", index=False)
 
 
 def load_raw_data(path: Path) -> pd.DataFrame:
@@ -1973,7 +1979,7 @@ def validate_supplier_consolidation(df: pd.DataFrame, value_col: str, output_dir
             f"({grouped_total} vs {total})."
         )
 
-    share.to_csv(output_dir / "canonical_supplier_share_audit.csv", index=False)
+    share.to_csv(AUDIT_DIR / "canonical_supplier_share_audit.csv", index=False)
 
     raw_col = SUPPLIER_COL if SUPPLIER_COL in data.columns else None
     abn_col = SUPPLIER_ABN_COL if SUPPLIER_ABN_COL in data.columns else None
@@ -1992,7 +1998,7 @@ def validate_supplier_consolidation(df: pd.DataFrame, value_col: str, output_dir
         .reset_index()
         .sort_values(["supplier_group", "addressable_value"], ascending=[True, False])
     )
-    identity.to_csv(output_dir / "supplier_identity_mapping_audit.csv", index=False)
+    identity.to_csv(AUDIT_DIR / "supplier_identity_mapping_audit.csv", index=False)
 
     variants = (
         identity.groupby("supplier_group", dropna=False)
@@ -2006,7 +2012,7 @@ def validate_supplier_consolidation(df: pd.DataFrame, value_col: str, output_dir
         .reset_index()
         .sort_values("addressable_value", ascending=False)
     )
-    variants.to_csv(output_dir / "supplier_canonical_variant_summary.csv", index=False)
+    variants.to_csv(AUDIT_DIR / "supplier_canonical_variant_summary.csv", index=False)
     print(
         "Canonical master supplier groups validated: "
         f"{len(share):,} suppliers reconcile to {short_money(grouped_total)}."
@@ -2019,18 +2025,18 @@ def export_competitor_outputs(df: pd.DataFrame, value_col: str, output_dir: Path
 
     contract_cols = [c for c in ["supplier_group", SUPPLIER_COL, SUPPLIER_ABN_COL, CN_ID_COL, DESCRIPTION_COL, "capability", "ReinventionPartner", "ReinventionEngine", "service_line", FIN_YEAR_COL, AGENCY_COL, AGENCY_BRANCH_COL, value_col] if c in data.columns]
     data[data["supplier_group"].isin(COMPETITOR_FOCUS)].sort_values(value_col, ascending=False)[contract_cols].to_csv(
-        output_dir / "addressable_competitor_contracts.csv", index=False
+        AUDIT_DIR / "addressable_competitor_contracts.csv", index=False
     )
 
     supplier_share = _supplier_share_frame(df, value_col)
-    supplier_share.to_csv(output_dir / "addressable_supplier_market_share.csv", index=False)
+    supplier_share.to_csv(AUDIT_DIR / "addressable_supplier_market_share.csv", index=False)
 
     data["capability"] = data["capability"].fillna("Unclassified").replace("", "Unclassified")
     cap_total = data.groupby("capability")[value_col].sum().rename("capability_total")
     sc = data[data["supplier_group"].isin(COMPETITOR_FOCUS)].groupby(["supplier_group", "capability"])[value_col].sum().rename("supplier_value").reset_index()
     sc = sc.merge(cap_total.reset_index(), on="capability", how="left")
     sc["share_pct"] = sc["supplier_value"] / sc["capability_total"].replace(0, pd.NA) * 100
-    sc.to_csv(output_dir / "competitor_capability_share.csv", index=False)
+    sc.to_csv(AUDIT_DIR / "competitor_capability_share.csv", index=False)
 
 
 def export_classification_audit_outputs(df: pd.DataFrame, value_col: str, output_dir: Path) -> None:
@@ -2074,7 +2080,7 @@ def export_classification_audit_outputs(df: pd.DataFrame, value_col: str, output
         .sort_values("segment_value", ascending=False)
     )
     capability_summary["accenture_share_pct"] = capability_summary["accenture_wins"] / capability_summary["segment_value"].replace(0, pd.NA) * 100
-    capability_summary.to_csv(output_dir / "classification_capability_summary.csv", index=False)
+    capability_summary.to_csv(AUDIT_DIR / "classification_capability_summary.csv", index=False)
 
     detailed_summary = (
         addr.groupby(["capability", "detailed_capability"], dropna=False)
@@ -2086,11 +2092,11 @@ def export_classification_audit_outputs(df: pd.DataFrame, value_col: str, output
         .reset_index()
         .sort_values("segment_value", ascending=False)
     )
-    detailed_summary.to_csv(output_dir / "classification_detailed_capability_summary.csv", index=False)
+    detailed_summary.to_csv(AUDIT_DIR / "classification_detailed_capability_summary.csv", index=False)
 
     evidence_cols = [c for c in [CN_ID_COL, FIN_YEAR_COL, AGENCY_COL, AGENCY_BRANCH_COL, SUPPLIER_COL, "supplier_group", DESCRIPTION_COL, CATEGORY_COL, CATEGORY_TYPE_COL, value_col, "addressability", "is_market_relevant", "market_relevance", "market_exclusion_reason", "capability", "detailed_capability", "confidence", "matched_terms", "specific_terms", "generic_terms"] if c in data.columns]
     addr.sort_values(value_col, ascending=False)[evidence_cols].head(1000).to_csv(
-        output_dir / "classification_top_addressable_contracts_audit.csv", index=False
+        AUDIT_DIR / "classification_top_addressable_contracts_audit.csv", index=False
     )
 
     generic_strategy = addr[
@@ -2099,7 +2105,7 @@ def export_classification_audit_outputs(df: pd.DataFrame, value_col: str, output
         & addr["specific_terms"].astype(str).eq("")
     ].copy()
     generic_strategy.sort_values(value_col, ascending=False)[evidence_cols].head(1000).to_csv(
-        output_dir / "classification_generic_strategy_audit.csv", index=False
+        AUDIT_DIR / "classification_generic_strategy_audit.csv", index=False
     )
 
     review_queue = data[
@@ -2107,7 +2113,7 @@ def export_classification_audit_outputs(df: pd.DataFrame, value_col: str, output
         | data["capability"].eq("Unclassified")
     ].copy()
     review_queue.sort_values(value_col, ascending=False)[evidence_cols].head(1000).to_csv(
-        output_dir / "classification_review_queue.csv", index=False
+        AUDIT_DIR / "classification_review_queue.csv", index=False
     )
 
 
@@ -2124,7 +2130,7 @@ def export_market_relevance_audit(df: pd.DataFrame, value_col: str, output_dir: 
         "market_relevance", "market_exclusion_reason", "matched_terms"
     ] if c in data.columns]
     data[~data["is_market_relevant"].astype(bool)].sort_values(value_col, ascending=False)[cols].to_csv(
-        output_dir / "market_relevance_exclusions_audit.csv", index=False
+        AUDIT_DIR / "market_relevance_exclusions_audit.csv", index=False
     )
 
 
@@ -3610,7 +3616,7 @@ def _audit_cache_is_valid(
     output_dir: Path,
     cache_key: dict[str, object],
 ) -> bool:
-    manifest_path = output_dir / "dashboard1_audit_cache.json"
+    manifest_path = AUDIT_DIR / "dashboard1_audit_cache.json"
     if not manifest_path.exists():
         return False
 
@@ -3623,7 +3629,7 @@ def _audit_cache_is_valid(
         return False
 
     required_outputs = manifest.get("outputs", [])
-    return bool(required_outputs) and all((output_dir / name).exists() for name in required_outputs)
+    return bool(required_outputs) and all((AUDIT_DIR / name).exists() for name in required_outputs)
 
 
 def _write_audit_cache_manifest(
@@ -3632,13 +3638,13 @@ def _write_audit_cache_manifest(
 ) -> None:
     existing_outputs = [
         name for name in AUDIT_OUTPUT_NAMES
-        if (output_dir / name).exists()
+        if (AUDIT_DIR / name).exists()
     ]
     payload = {
         "cache_key": cache_key,
         "outputs": existing_outputs,
     }
-    (output_dir / "dashboard1_audit_cache.json").write_text(
+    (AUDIT_DIR / "dashboard1_audit_cache.json").write_text(
         json.dumps(payload, indent=2),
         encoding="utf-8",
     )
@@ -3662,8 +3668,8 @@ def main() -> None:
 
     summary = summarise(df, value_col)
 
-    classified_path = output_dir / "dashboard_input_snapshot.csv"
-    summary_path = output_dir / "market_summary.csv"
+    classified_path = AUDIT_DIR / "dashboard_input_snapshot.csv"
+    summary_path = AUDIT_DIR / "market_summary.csv"
     dashboard_path = output_dir / "DefenceTAM.html"
 
     export_defence_scope_audit(df_all, df, value_col, output_dir)
@@ -3736,39 +3742,24 @@ def main() -> None:
     print(f"Wrote: {dashboard_path}")
     print(f"Wrote: {classified_path}")
     print(f"Wrote: {summary_path}")
-    print(f"Wrote: {output_dir / 'addressable_competitor_contracts.csv'}")
-    print(f"Wrote: {output_dir / 'addressable_supplier_market_share.csv'}")
-    print(f"Wrote: {output_dir / 'canonical_supplier_share_audit.csv'}")
-    print(f"Wrote: {output_dir / 'supplier_identity_mapping_audit.csv'}")
-    print(f"Wrote: {output_dir / 'supplier_canonical_variant_summary.csv'}")
-    print(f"Wrote: {output_dir / 'competitor_capability_share.csv'}")
-    print(f"Wrote: {output_dir / 'defence_scope_audit_by_agency.csv'}")
-    print(f"Wrote: {output_dir / 'classification_capability_summary.csv'}")
-    print(f"Wrote: {output_dir / 'classification_detailed_capability_summary.csv'}")
-    print(f"Wrote: {output_dir / 'classification_top_addressable_contracts_audit.csv'}")
-    print(f"Wrote: {output_dir / 'classification_generic_strategy_audit.csv'}")
-    print(f"Wrote: {output_dir / 'classification_review_queue.csv'}")
-    print(f"Wrote: {output_dir / 'market_relevance_exclusions_audit.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'addressable_competitor_contracts.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'addressable_supplier_market_share.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'canonical_supplier_share_audit.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'supplier_identity_mapping_audit.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'supplier_canonical_variant_summary.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'competitor_capability_share.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'defence_scope_audit_by_agency.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'classification_capability_summary.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'classification_detailed_capability_summary.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'classification_top_addressable_contracts_audit.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'classification_generic_strategy_audit.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'classification_review_queue.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'market_relevance_exclusions_audit.csv'}")
 
 
 def atlas_navigation(html_text: str, industry: str) -> str:
-    """Add consistent GitHub Pages navigation without changing dashboard analytics."""
-    site = "/ATLAS/"
-    nav = f"""<nav class="atlas-nav" aria-label="ATLAS navigation">
-      <a class="atlas-brand" href="{site}">ATLAS</a>
-      <a href="{site}">Home</a>
-      <a href="{site}defence/" {'aria-current="page"' if industry == 'defence' else ''}>Defence</a>
-      <a href="{site}health/" {'aria-current="page"' if industry == 'health' else ''}>Federal Health</a>
-    </nav>"""
-    css = """<style>
-    .atlas-nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:13px max(22px,calc((100vw - 1480px)/2));background:#101018;color:white;font:600 13px Arial,Helvetica,sans-serif}
-    .atlas-nav a{color:#e9e9f1;text-decoration:none;padding:7px 9px;border-radius:7px}
-    .atlas-nav a:hover,.atlas-nav a[aria-current=page]{background:#3d2456;color:white}
-    .atlas-nav .atlas-brand{font-size:21px;font-weight:800;letter-spacing:.06em;color:white;margin-right:auto}
-    </style>"""
-    html_text=html_text.replace('</head>',css+'</head>',1)
-    html_text=html_text.replace('<body>', '<body>'+nav,1)
-    return html_text
+    """Standard ATLAS navigation, shared with every scope (atlas/shared/navigation.py)."""
+    return apply_navigation(html_text, "defence", "overview")
 
 
 def atlas_agency_breakdown(html_text: str, df: pd.DataFrame, value_col: str) -> str:

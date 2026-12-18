@@ -34,9 +34,15 @@ import html
 import json
 import re
 from pathlib import Path
+
+AUDIT_DIR = Path(__file__).resolve().parents[2] / "audits" / "austender" / "defence_published"
+AUDIT_DIR.mkdir(parents=True, exist_ok=True)
 from typing import Iterable
 
 import pandas as pd
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from atlas.shared.navigation import apply_navigation
 import plotly.graph_objects as go
 import plotly.io as pio
 
@@ -309,7 +315,7 @@ def export_defence_scope_audit(original_df: pd.DataFrame, filtered_df: pd.DataFr
             .agg(value=(value_col, "sum"), contracts=(value_col, "size"))
             .reset_index()
             .sort_values(["_scope", "value"], ascending=[True, False])
-            .to_csv(output_dir / "defence_scope_audit_by_agency.csv", index=False)
+            .to_csv(AUDIT_DIR / "defence_scope_audit_by_agency.csv", index=False)
         )
 
     group_cols = [c for c in [AGENCY_COL, AGENCY_DIVISION_COL, AGENCY_BRANCH_COL, "branch_clean", "div_clean"] if c in original.columns]
@@ -320,7 +326,7 @@ def export_defence_scope_audit(original_df: pd.DataFrame, filtered_df: pd.DataFr
             .reset_index()
             .sort_values(["_scope", "value"], ascending=[True, False])
             .head(1000)
-            .to_csv(output_dir / "defence_scope_audit_by_org.csv", index=False)
+            .to_csv(AUDIT_DIR / "defence_scope_audit_by_org.csv", index=False)
         )
 
 
@@ -1400,10 +1406,10 @@ def main() -> None:
         market_mode="all",
     )
 
-    tam_annual_path = output_dir / "capability_growth_by_year.csv"
-    tam_summary_path = output_dir / "capability_growth_summary.csv"
-    all_annual_path = output_dir / "capability_growth_by_year_all_market.csv"
-    all_summary_path = output_dir / "capability_growth_summary_all_market.csv"
+    tam_annual_path = AUDIT_DIR / "capability_growth_by_year.csv"
+    tam_summary_path = AUDIT_DIR / "capability_growth_summary.csv"
+    all_annual_path = AUDIT_DIR / "capability_growth_by_year_all_market.csv"
+    all_summary_path = AUDIT_DIR / "capability_growth_summary_all_market.csv"
     tam_dashboard_path = output_dir / "ServiceOfferingGrowth.html"
     all_dashboard_path = output_dir / "ServiceOfferingGrowth_AllMarket.html"
 
@@ -1434,7 +1440,7 @@ def main() -> None:
         if c in df.columns
     ]
     df[slim_cols].to_csv(
-        output_dir / "defence_filtered_contracts_slim.csv",
+        AUDIT_DIR / "defence_filtered_contracts_slim.csv",
         index=False,
     )
 
@@ -1473,27 +1479,12 @@ def main() -> None:
     print(f"Wrote: {tam_summary_path}")
     print(f"Wrote: {all_annual_path}")
     print(f"Wrote: {all_summary_path}")
-    print(f"Wrote: {output_dir / 'defence_filtered_contracts_slim.csv'}")
+    print(f"Wrote: {AUDIT_DIR / 'defence_filtered_contracts_slim.csv'}")
 
 
 def atlas_navigation(html_text: str, industry: str) -> str:
-    """Add consistent GitHub Pages navigation without changing dashboard analytics."""
-    site = "/ATLAS/"
-    nav = f"""<nav class="atlas-nav" aria-label="ATLAS navigation">
-      <a class="atlas-brand" href="{site}">ATLAS</a>
-      <a href="{site}">Home</a>
-      <a href="{site}defence/" {'aria-current="page"' if industry == 'defence' else ''}>Defence</a>
-      <a href="{site}health/" {'aria-current="page"' if industry == 'health' else ''}>Federal Health</a>
-    </nav>"""
-    css = """<style>
-    .atlas-nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:13px max(22px,calc((100vw - 1480px)/2));background:#101018;color:white;font:600 13px Arial,Helvetica,sans-serif}
-    .atlas-nav a{color:#e9e9f1;text-decoration:none;padding:7px 9px;border-radius:7px}
-    .atlas-nav a:hover,.atlas-nav a[aria-current=page]{background:#3d2456;color:white}
-    .atlas-nav .atlas-brand{font-size:21px;font-weight:800;letter-spacing:.06em;color:white;margin-right:auto}
-    </style>"""
-    html_text=html_text.replace('</head>',css+'</head>',1)
-    html_text=html_text.replace('<body>', '<body>'+nav,1)
-    return html_text
+    """Standard ATLAS navigation, shared with every scope (atlas/shared/navigation.py)."""
+    return apply_navigation(html_text, "defence", "growth")
 
 if __name__ == "__main__":
     main()
