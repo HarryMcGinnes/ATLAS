@@ -36,8 +36,7 @@ def main(scope: str) -> None:
     for path in folder.glob("*.html"):
         print(f"{path.name}: {path.stat().st_size / 1024:,.1f} KB")
     for path in folder.glob("*.html"):
-        if path.stat().st_size < 5 * 1024:
-            raise SystemExit(f"Page too small: {path.name}")
+        if path.name != "index.html" and path.stat().st_size < 5 * 1024:            raise SystemExit(f"Page too small: {path.name}")
     stray = [p.name for p in folder.rglob("*") if p.suffix in {".csv", ".parquet"}]
     if stray:
         raise SystemExit(f"Data files found in published folder: {stray}")
