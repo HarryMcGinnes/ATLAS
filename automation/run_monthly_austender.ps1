@@ -111,16 +111,20 @@ if ($LASTEXITCODE -ne 0) {
 # RUN AUSTENDER FETCH
 # ============================================================
 
-Write-Log "Running AusTender Financial Year Analysis fetch."
+if (Test-Path $ExpectedCsv) {
+    Write-Log "CSV already in place, skipping AusTender download: $ExpectedCsv"
+} else {
+    Write-Log "Running AusTender Financial Year Analysis fetch."
 
-python `
-    $PythonScript `
-    --year $Year `
-    --month $Month `
-    --headless
+    python `
+        $PythonScript `
+        --year $Year `
+        --month $Month `
+        --headless
 
-if ($LASTEXITCODE -ne 0) {
-    throw "AusTender fetch script failed."
+    if ($LASTEXITCODE -ne 0) {
+        throw "AusTender fetch script failed. To continue, save the export as $ExpectedCsv and rerun this script."
+    }
 }
 
 # ============================================================
