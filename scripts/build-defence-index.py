@@ -24,6 +24,10 @@ from pathlib import Path
 
 import pandas as pd
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from atlas.shared.navigation import apply_navigation
+
 VALUE_COL = "Value"
 CN_ID_COL = "CN ID"
 AGENCY_COL = "Agency"
@@ -39,27 +43,6 @@ DASHBOARDS = [
     ("ServiceOfferingGrowth.html", "Service Offering Growth", "How Service Offering demand is changing."),
     ("ServiceOfferingGrowth_AllMarket.html", "Service Offering Growth: All Market", "Service Offering demand across the whole market."),
 ]
-
-# Same markup and CSS as atlas_navigation() in the Defence dashboards, so the bar matches exactly.
-NAV_CSS = """<style>
-    .atlas-nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:13px max(22px,calc((100vw - 1480px)/2));background:#101018;color:white;font:600 13px Arial,Helvetica,sans-serif}
-    .atlas-nav a{color:#e9e9f1;text-decoration:none;padding:7px 9px;border-radius:7px}
-    .atlas-nav a:hover,.atlas-nav a[aria-current=page]{background:#3d2456;color:white}
-    .atlas-nav .atlas-brand{font-size:21px;font-weight:800;letter-spacing:.06em;color:white;margin-right:auto}
-    </style>"""
-
-
-def nav_html(site: str = "/ATLAS/") -> str:
-    current = ' aria-current="page"'
-    return (
-        '<nav class="atlas-nav" aria-label="ATLAS navigation">'
-        f'<a class="atlas-brand" href="{site}">ATLAS</a>'
-        f'<a href="{site}">Home</a>'
-        f'<a href="{site}defence/"{current}>Defence</a>'
-        f'<a href="{site}health/">Federal Health</a>'
-        "</nav>"
-    )
-
 
 def _as_bool(series: pd.Series) -> pd.Series:
     if pd.api.types.is_bool_dtype(series):
@@ -185,11 +168,9 @@ def page_html(tam: dict, everything: dict, site_dir: Path) -> str:
         '<html lang="en"><head><meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
         "<title>ATLAS | Defence</title>\n"
-        + NAV_CSS
         + "\n<style>"
         + PAGE_CSS
         + "</style></head>\n<body>\n"
-        + nav_html()
         + """
 <div class="wrap">
   <div class="hero">
@@ -252,7 +233,7 @@ def main() -> None:
     everything = snapshot(df)
 
     out = site_dir / "index.html"
-    out.write_text(page_html(tam, everything, site_dir), encoding="utf-8")
+    out.write_text(apply_navigation(page_html(tam, everything, site_dir), "defence", "home"), encoding="utf-8")
     print(
         f"Defence home page: TAM {money(tam['value'])} | wins {money(tam['accenture'])} "
         f"| {tam['contracts']:,} contracts -> {out}"
