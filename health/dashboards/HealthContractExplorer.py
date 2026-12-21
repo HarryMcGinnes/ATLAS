@@ -16,6 +16,7 @@ import pandas as pd
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from atlas.shared.labour_hire import labour_hire_mask
+from atlas.shared.navigation import apply_navigation
 
 from health_agency_groups import add_agency_groups
 from atlas.shared.contract_families import add_family_fields, apply_family_fy, drop_beyond_horizon, family_first, FAMILY_COL
@@ -1250,45 +1251,8 @@ def atlas_freshness(df: pd.DataFrame) -> str:
 
 
 def atlas_navigation(html_text: str, industry: str, page: str = "overview", freshness: str = "") -> str:
-    """Consistent Health navigation; no analytics or filters are modified."""
-    # All Health HTML files are published side by side in docs/health/.
-    # Relative links also work when GitHub Pages is hosted under /ATLAS/
-    # or a different base path (such as a custom domain).
-    site = "../"
-    links = [
-        ("Health home", "index.html", "home"),
-        ("TAM overview", "AccentureHealthTAMOverview.html", "overview"),
-        ("Competitive intelligence", "HealthCompetitiveIntelligence.html", "compare"),
-        ("Contract explorer", "HealthContractExplorer.html", "explorer"),
-        ("Agency intelligence", "HealthAgencyIntelligence.html", "agency"),
-        ("Methodology", "Methodology.html", "methodology"),
-    ]
-    nav_links = "".join(
-        f'<a href="{url}"' + (' aria-current="page"' if ident == page else '') + f'>{label}</a>'
-        for label, url, ident in links
-    )
-    nav = (
-        '<div class="atlas-health-top"><nav class="atlas-health-nav" aria-label="ATLAS Health dashboard navigation">'
-        f'<a class="atlas-health-brand" href="{site}">ATLAS</a>'
-        f'<div class="atlas-health-links">{nav_links}</div>'
-        '</nav>'
-        + (f'<div class="atlas-health-meta" aria-label="Data provenance">{freshness}</div>' if freshness else '')
-        + '</div>'
-    )
-    css = """<style>
-    .atlas-health-top{background:#11101c;color:#f8f7fc;font-family:Arial,Helvetica,sans-serif}
-    .atlas-health-nav{display:flex;gap:18px;align-items:center;justify-content:space-between;max-width:1500px;margin:auto;padding:14px 22px}
-    .atlas-health-brand{font-size:22px;font-weight:800;letter-spacing:.055em;color:white!important;text-decoration:none;white-space:nowrap}
-    .atlas-health-links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-    .atlas-health-links a{font-size:13px;font-weight:700;color:#e8e3ef;text-decoration:none;padding:9px 12px;border-radius:9px;white-space:nowrap}
-    .atlas-health-links a:hover,.atlas-health-links a[aria-current=page]{background:#6730ad;color:#fff}
-    .atlas-health-links a:focus-visible{outline:2px solid #e9c9ff;outline-offset:2px}
-    .atlas-health-meta{max-width:1500px;margin:auto;padding:0 22px 12px;color:#cbc4d8;font-size:11px;line-height:1.4}
-    @media(max-width:850px){.atlas-health-nav{align-items:flex-start;flex-direction:column;gap:10px}.atlas-health-links a{padding:7px 9px}.atlas-health-meta{padding-bottom:12px}}
-    </style>"""
-    html_text = html_text.replace('</head>', css + '</head>', 1)
-    html_text = html_text.replace('<body>', '<body>' + nav, 1)
-    return html_text
+    """Standard ATLAS navigation for Health, shared with every scope (atlas/shared/navigation.py)."""
+    return apply_navigation(html_text, "health", page, freshness=freshness or None)
 
 
 if __name__ == "__main__":
