@@ -42,7 +42,7 @@ def key(name: object) -> str:
     """Matching key: case-insensitive, with extra spaces collapsed. Same rule as the Health filter."""
     if name is None or (isinstance(name, float) and pd.isna(name)):
         return ""
-    return " ".join(str(name).split()).lower()
+    return " ".join(str(name).replace("\u00a0", " ").split()).lower()
 
 
 def alias_map(cfg: dict) -> dict[str, str]:
@@ -50,6 +50,14 @@ def alias_map(cfg: dict) -> dict[str, str]:
         return {}
     df = pd.read_csv(REPO_ROOT / cfg["aliases"], dtype=str).dropna()
     return {key(src): key(dst) for src, dst in zip(df["source_agency"], df["canonical_agency"])}
+
+
+def alias_labels(cfg: dict) -> dict[str, str]:
+    """Map each historical or current name (matching key) to its canonical name, as written in config."""
+    if "aliases" not in cfg:
+        return {}
+    df = pd.read_csv(REPO_ROOT / cfg["aliases"], dtype=str).dropna()
+    return {key(src): dst.strip() for src, dst in zip(df["source_agency"], df["canonical_agency"])}
 
 
 def canonical_agency(agency: pd.Series, aliases: dict[str, str]) -> pd.Series:
