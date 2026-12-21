@@ -1101,6 +1101,11 @@ AGENCY_ROWS_JS = """function renderAgencyRows(target, rows, o){
 }
 """
 
+def strip_inline_header(html_text: str) -> str:
+    """Remove the page's own header bar; the shared navigation is applied at write time."""
+    return re.sub(r'<header class="top">.*?</header>', "", html_text, count=1, flags=re.S)
+
+
 def build_health_home(df: pd.DataFrame, value_col: str, output_path: Path) -> None:
     """Build the Health homepage from canonical master fields (no reclassification).
 
@@ -1302,9 +1307,14 @@ __AGENCY_ROWS_JS__
     page = page.replace("__DATA__", safe_data).replace("__FRESHNESS__", source_meta)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     page, method_page = atlas_separate_methodology(page)
-    output_path.write_text(atlas_option_a_style(page, "home"), encoding="utf-8")
+    prov = provenance_line(df)
+    output_path.write_text(
+        apply_navigation(strip_inline_header(atlas_option_a_style(page, "home")), "health", "home", freshness=prov),
+        encoding="utf-8")
     method_path = output_path.with_name("Methodology.html")
-    method_path.write_text(atlas_option_a_style(method_page, "home"), encoding="utf-8")
+    method_path.write_text(
+        apply_navigation(strip_inline_header(atlas_option_a_style(method_page, "home")), "health", "methodology", freshness=prov),
+        encoding="utf-8")
     print(f"Wrote standalone Health methodology: {method_path}")
     print(f"Wrote Health executive landing: {output_path}")
 
