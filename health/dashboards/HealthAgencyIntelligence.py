@@ -12,7 +12,10 @@ AGENCY_AUDIT_DIR.mkdir(parents=True, exist_ok=True)
 from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
-from health_contract_families import add_family_fields, apply_family_fy, count_families, drop_beyond_horizon, family_first, FAMILY_COL
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from atlas.shared.labour_hire import labour_hire_mask
+from atlas.shared.contract_families import add_family_fields, apply_family_fy, count_families, drop_beyond_horizon, family_first, FAMILY_COL
 from health_active_contracts import add_contract_status
 from health_agency_groups import add_agency_groups, write_agency_audit
 
@@ -67,7 +70,7 @@ def labour_trend_payload(frame: pd.DataFrame) -> dict:
     """
     from datetime import datetime
     from zoneinfo import ZoneInfo
-    from health_contract_families import family_first, FAMILY_COL
+    from atlas.shared.contract_families import family_first, FAMILY_COL
 
     years = LABOUR_TREND_YEARS
     now = datetime.now(ZoneInfo("Australia/Sydney"))
@@ -122,23 +125,6 @@ def labour_trend_payload(frame: pd.DataFrame) -> dict:
 
 # Lightweight, evidence-based labour-hire overlay. Independent of TAM/SO classification.
 # Prefer explicit labour-hire wording; generic ICT and consulting are NOT sufficient.
-def labour_hire_mask(df: pd.DataFrame) -> pd.Series:
-    import re
-    category = df['Category'].fillna('').astype(str) if 'Category' in df else pd.Series('', index=df.index)
-    description = df['Description'].fillna('').astype(str) if 'Description' in df else pd.Series('', index=df.index)
-    category_signal = category.str.contains(
-        r'temporary\s+personnel\s+services?|labou?r\s+hire|staff\s+augmentation|'
-        r'contractor\s+personnel|personnel\s+placement', case=False, regex=True, na=False
-    )
-    description_signal = description.str.contains(
-        r'labou?r[\s-]+hire|staff[\s-]+augmentation|workforce[\s-]+augmentation|'
-        r'contractor[\s-]+resourc(?:e|es|ing)|contract[\s-]+personnel|'
-        r'temporary[\s-]+personnel|(?:provision|supply|engagement)\s+of\s+'
-        r'(?:ict\s+|it\s+|specialist\s+)?(?:contractors?|temporary\s+staff|personnel)',
-        case=False, regex=True, na=False
-    )
-    return (category_signal | description_signal).astype(bool)
-
 def rows(frame, group_cols):
     grouped = frame.groupby(group_cols, dropna=False, sort=False).agg(value=('Value','sum'),contracts=(FAMILY_COL,'nunique')).reset_index()
     return [{**{c:str(r[c]) for c in group_cols},'value':float(r['value']),'contracts':int(r['contracts'])} for r in grouped.to_dict('records')]

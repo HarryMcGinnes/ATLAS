@@ -9,10 +9,12 @@ from pathlib import Path
 AUDIT_DIR = Path(__file__).resolve().parents[2] / "audits" / "austender" / "health_tam"
 
 import pandas as pd
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from health_agency_groups import add_agency_groups, write_agency_audit
-from health_contract_families import add_family_fields, apply_family_fy, count_families, drop_beyond_horizon, family_first, FAMILY_COL
-from HealthAgencyIntelligence import labour_hire_mask
+from atlas.shared.contract_families import add_family_fields, apply_family_fy, count_families, drop_beyond_horizon, family_first, FAMILY_COL
+from atlas.shared.labour_hire import labour_hire_mask
 
 VALUE_COL = "Value"
 ANNUALISED_VALUE_COL = "Value Per Year"

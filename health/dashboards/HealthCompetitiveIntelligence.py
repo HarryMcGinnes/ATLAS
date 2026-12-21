@@ -17,7 +17,9 @@ AGENCY_AUDIT_DIR = Path(__file__).resolve().parents[2] / 'audits' / 'austender' 
 AGENCY_AUDIT_DIR.mkdir(parents=True, exist_ok=True)
 from zoneinfo import ZoneInfo
 import pandas as pd
-from health_contract_families import add_family_fields, apply_family_fy, count_families, drop_beyond_horizon, FAMILY_COL
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from atlas.shared.contract_families import add_family_fields, apply_family_fy, count_families, drop_beyond_horizon, FAMILY_COL
 from health_active_contracts import add_contract_status
 from health_agency_groups import add_agency_groups, write_agency_audit
 

@@ -13,9 +13,12 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import pandas as pd
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from atlas.shared.labour_hire import labour_hire_mask
 
 from health_agency_groups import add_agency_groups
-from health_contract_families import add_family_fields, apply_family_fy, drop_beyond_horizon, family_first, FAMILY_COL
+from atlas.shared.contract_families import add_family_fields, apply_family_fy, drop_beyond_horizon, family_first, FAMILY_COL
 
 AGENCY_COL = "Agency"
 DIVISION_CANDIDATES = ["Agency Division", "Agency Divison", "Division"]
@@ -301,22 +304,6 @@ def load_data(path: Path, value_mode: str) -> tuple[pd.DataFrame, str]:
 
 # Lightweight, evidence-based labour-hire overlay. Independent of TAM/SO classification.
 # Prefer explicit labour-hire wording; generic ICT and consulting are NOT sufficient.
-def labour_hire_mask(df: pd.DataFrame) -> pd.Series:
-    import re
-    category = df['Category'].fillna('').astype(str) if 'Category' in df else pd.Series('', index=df.index)
-    description = df['Description'].fillna('').astype(str) if 'Description' in df else pd.Series('', index=df.index)
-    category_signal = category.str.contains(
-        r'temporary\s+personnel\s+services?|labou?r\s+hire|staff\s+augmentation|'
-        r'contractor\s+personnel|personnel\s+placement', case=False, regex=True, na=False
-    )
-    description_signal = description.str.contains(
-        r'labou?r[\s-]+hire|staff[\s-]+augmentation|workforce[\s-]+augmentation|'
-        r'contractor[\s-]+resourc(?:e|es|ing)|contract[\s-]+personnel|'
-        r'temporary[\s-]+personnel|(?:provision|supply|engagement)\s+of\s+'
-        r'(?:ict\s+|it\s+|specialist\s+)?(?:contractors?|temporary\s+staff|personnel)',
-        case=False, regex=True, na=False
-    )
-    return (category_signal | description_signal).astype(bool)
 
 def build_payload(df: pd.DataFrame) -> dict[str, object]:
     """One record per contract family: the original notice plus its amendments.
