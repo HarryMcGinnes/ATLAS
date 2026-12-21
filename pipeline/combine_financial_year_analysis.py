@@ -16,6 +16,7 @@ AGENCY = "01. Agency Name"
 CONTRACT_TYPE = "02. Contract Type"
 CN_ID = "03. Contract Notice ID"
 EXECUTION_DATE = "06. Execution Date"
+PUBLISH_DATE = "05. Publish Date"
 START_DATE = "07. Start Date"
 END_DATE = "08. End Date"
 AMENDMENT_REASON = "11. Amendment Reason"
@@ -397,6 +398,7 @@ def normalise_source(
     out = df.copy()
 
     date_columns = {
+        PUBLISH_DATE,
         EXECUTION_DATE,
         START_DATE,
         END_DATE,
@@ -465,7 +467,8 @@ def normalise_source(
         CATEGORY_TYPE: "Category Type",
         AGENCY_DIVISION: "Agency Division",
         AGENCY_BRANCH: "Agency Branch",
-        EXECUTION_DATE: "Publish Date",
+        PUBLISH_DATE: "Publish Date",
+        EXECUTION_DATE: "Execution Date",
         START_DATE: "Start Date",
         END_DATE: "End Date",
         VALUE: "Value",
