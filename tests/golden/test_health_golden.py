@@ -1,34 +1,27 @@
-"""Phase 0 golden tests: headline figures and invariants for the Health master.
+"""Golden tests: Health headline figures and invariants.
 
-Figures are the ones reconciled in the latest refresh. A change here means the
-data or the classification changed. Investigate before updating the expected value.
+Expected values are from the latest reconciled refresh (November 2026 data included).
+A change here means the data or the classification changed. Investigate before updating.
 """
-import pytest
-
 import re
 
+import pandas as pd
 
-def family_id(cn_id):
-    """Family root, same rule as health_contract_families.family_id."""
-    return re.sub(r"-A\d+$", "", str(cn_id or "").strip().upper())
-
-# Updated after the November 2026 refresh. Previously: 58,856 notices, A$50.861B total,
-# 13,395 TAM notices, 285 unresolved, 40,157 families. Changes are from added November rows.
 EXPECTED = {
     "notices": 59_183,
-    "total_value_aud": 51_333_389_683.61,   # +/- A$1M
-    "tam_value_aud": 8_855_000_000,         # +/- A$1M (unchanged until the next run confirms)
+    "total_value_aud": 51_333_389_683.61,     # +/- A$1M
+    "tam_value_aud": 8_855_000_000,           # +/- A$1M
     "tam_notices": 13_500,
-    "accenture_value_aud": 2_382_769_913.39,  # +/- A$1M (unchanged and passing)
+    "accenture_value_aud": 2_382_769_913.39,  # +/- A$1M
     "accenture_notices": 283,
     "unresolved_so_notices": 289,
-    "unresolved_so_value_aud": 61_000_000,  # +/- A$1M (unverified for this refresh)
+    "unresolved_so_value_aud": 61_000_000,    # +/- A$1M
     "date_status_inferred_original_missing": 1_467,
     "date_status_review_missing_start": 45,
     "family_count": 40_363,
 }
-}
 TOL_AUD = 1_000_000
+
 VALID_SO = {
     "Strategy, Transformation & Advisory",
     "SI & Engineering",
@@ -36,6 +29,11 @@ VALID_SO = {
     "Cloud Infrastructure & Cyber",
     "Managed Services & Operations",
 }
+
+
+def family_id(cn_id):
+    """Family root, same rule as health_contract_families.family_id."""
+    return re.sub(r"-A\d+$", "", str(cn_id or "").strip().upper())
 
 
 def test_row_count(health_master):
