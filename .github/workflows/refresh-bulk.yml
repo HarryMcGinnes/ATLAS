@@ -568,8 +568,6 @@ jobs:
         run: |
           python atlas/silver/industry/health/classify.py \
             --input data/silver/core/austender_contracts.parquet \
-            --agency-config health/config/health_agencies.txt \
-            --aliases config/health/agency_aliases.csv \
             --output data/silver/industry/health/health_contracts.parquet
 
 
