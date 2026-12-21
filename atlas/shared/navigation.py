@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import pandas as pd
+
 SCOPES = {
     "health": {
         "home_file": "index.html",
@@ -84,3 +86,44 @@ def apply_navigation(html: str, scope: str, page: str, freshness: str | None = N
         raise ValueError("Cannot place navigation: <head> or <body> missing")
     html = html.replace("</head>", CSS + "</head>", 1)
     return html.replace("<body>", "<body>" + nav_block(scope, page, freshness), 1)
+
+
+def provenance_line(df: pd.DataFrame) -> str:
+    """Expose provenance without mistaking HTML build time for source refresh time."""
+    from datetime import datetime, timezone
+    from html import escape
+    import os
+
+    from zoneinfo import ZoneInfo
+
+    built = datetime.now(ZoneInfo("Australia/Sydney")).strftime("%d %b %Y %H:%M %Z")
+    pieces = ["Dashboard last refreshed: " + built]
+    reported = os.environ.get("ATLAS_DATA_REFRESHED_AT", "").strip()
+    if not reported:
+        for column in ("atlas_refresh_timestamp", "data_refresh_timestamp", "last_refreshed", "refresh_timestamp"):
+            if column in df.columns:
+                values = df[column].dropna().astype(str).str.strip()
+                values = values[values.ne("")]
+                if not values.empty:
+                    reported = str(values.iloc[-1]); break
+    if reported:
+        stamp = pd.to_datetime(reported, errors="coerce", utc=True)
+        if pd.notna(stamp):
+            pieces.insert(0, "Data refreshed: " + stamp.strftime("%d %b %Y %H:%M UTC"))
+        else:
+            pieces.insert(0, "Data refreshed: " + reported)
+    for column in ("05. Publish Date", "Publish Date"):
+        if column in df.columns:
+            source = df[column]
+            if pd.api.types.is_datetime64_any_dtype(source):
+                values = pd.to_datetime(source, errors="coerce")
+            else:
+                text = source.astype("string").str.strip()
+                iso = text.str.match(r"^\d{4}-\d{1,2}-\d{1,2}(?:[ T].*)?$", na=False)
+                values = pd.Series(pd.NaT, index=source.index, dtype="datetime64[ns]")
+                values.loc[iso] = pd.to_datetime(text.loc[iso], errors="coerce", format="ISO8601")
+                values.loc[~iso] = pd.to_datetime(text.loc[~iso], errors="coerce", format="mixed", dayfirst=True)
+            if values.notna().any():
+                pieces.append("Latest source publication: " + values.max().strftime("%d %b %Y"))
+                break
+    return " · ".join(escape(p) for p in pieces)
