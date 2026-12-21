@@ -1,8 +1,14 @@
 # Defence scope. Status: live, legacy pipeline (not yet on the shared path).
+# Membership is defined by the Defence master (division and domain lookups). The agency
+# names below are the Defence-family agencies, used to check that scopes do not overlap.
 scope: defence
 label: Defence
 status: live
-domain_lookup: defence/config/defence_domain_lookup.csv   # division -> domain
+domain_lookup: defence/config/defence_domain_lookup.csv
 division_mapping: defence/config/NewDivisions.xlsx
 supplier_mapping: defence/config/supplier_mapping.xlsx
+agencies:
+  - Department of Defence
+  - Australian Signals Directorate
+  - Australian Submarine Agency
 reserved: false

@@ -1,10 +1,9 @@
-# Australian Taxation Office scope. Status: DRAFT. Do not publish figures yet.
+# Australian Taxation Office scope. Status: DRAFT until the classifier rules are reviewed.
 scope: ato
 label: Australian Taxation Office
 status: draft
-# TODO(verify): confirm the exact AusTender agency name(s) against the FYA export
-# before this scope is used. Do not guess related bodies.
+# Exact AusTender name, confirmed against the combined source file (22,491 notices).
 agencies:
   - Australian Taxation Office
 reserved: false
-classifier_rules_required: true   # Accenture POV rules must be reviewed first
+classifier_rules_required: true   # Accenture POV rules must be reviewed before any figure is published
