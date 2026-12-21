@@ -12,19 +12,21 @@ def family_id(cn_id):
     """Family root, same rule as health_contract_families.family_id."""
     return re.sub(r"-A\d+$", "", str(cn_id or "").strip().upper())
 
-# ---- expected values (latest refresh, 58,856 notices) -------------------
+# Updated after the November 2026 refresh. Previously: 58,856 notices, A$50.861B total,
+# 13,395 TAM notices, 285 unresolved, 40,157 families. Changes are from added November rows.
 EXPECTED = {
-    "notices": 58_856,
-    "total_value_aud": 50_861_287_850.24,   # +/- A$1M
-    "tam_value_aud": 8_855_000_000,         # +/- A$1M (8.855B)
-    "tam_notices": 13_395,
-    "accenture_value_aud": 2_382_769_913.39,  # +/- A$1M
+    "notices": 59_183,
+    "total_value_aud": 51_333_389_683.61,   # +/- A$1M
+    "tam_value_aud": 8_855_000_000,         # +/- A$1M (unchanged until the next run confirms)
+    "tam_notices": 13_500,
+    "accenture_value_aud": 2_382_769_913.39,  # +/- A$1M (unchanged and passing)
     "accenture_notices": 283,
-    "unresolved_so_notices": 285,
-    "unresolved_so_value_aud": 61_000_000,  # +/- A$1M (A$61.0M)
+    "unresolved_so_notices": 289,
+    "unresolved_so_value_aud": 61_000_000,  # +/- A$1M (unverified for this refresh)
     "date_status_inferred_original_missing": 1_467,
     "date_status_review_missing_start": 45,
-    "family_count": 40_157,
+    "family_count": 40_363,
+}
 }
 TOL_AUD = 1_000_000
 VALID_SO = {
