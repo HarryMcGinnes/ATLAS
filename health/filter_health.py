@@ -6,6 +6,9 @@ import re
 from pathlib import Path
 
 import pandas as pd
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from atlas.scopes.scope import assign_scopes  # noqa: E402
 
 
 # =============================================================================
@@ -266,11 +269,10 @@ def main() -> None:
     # Health scope
     # =========================================================================
 
-    health_mask = out[
-        "_agency_normalised"
-    ].isin(
-        configured_map.keys()
-    )
+    # Membership is defined once, in config/scopes/health.yaml, via atlas/scopes/scope.py.
+    health_mask = assign_scopes(
+        out[agency_column]
+    ).eq("health")
 
     health = out.loc[
         health_mask
@@ -297,6 +299,13 @@ def main() -> None:
     ].map(
         configured_map
     )
+
+    unlabelled = health["agency_group"].isna()
+    if unlabelled.any():
+        raise RuntimeError(
+            "Health rows without an agency label: "
+            + str(sorted(health.loc[unlabelled, agency_column].unique())[:10])
+        )
 
     health[
         "Agency"
