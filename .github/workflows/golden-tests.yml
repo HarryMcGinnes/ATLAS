@@ -56,4 +56,4 @@ jobs:
 
       - name: Run Health golden tests
         if: github.event_name == 'workflow_run'
-        run: python -m pytest tests/golden/test_health_golden.py
+        run: python -m pytest tests/golden/test_health_golden.py tests/golden/test_schema_contract.py
