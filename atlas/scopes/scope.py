@@ -38,16 +38,23 @@ def agency_names(cfg: dict) -> set[str]:
     return set(cfg.get("agencies", []))
 
 
+def key(name: object) -> str:
+    """Matching key: case-insensitive, with extra spaces collapsed. Same rule as the Health filter."""
+    if name is None or (isinstance(name, float) and pd.isna(name)):
+        return ""
+    return " ".join(str(name).split()).lower()
+
+
 def alias_map(cfg: dict) -> dict[str, str]:
     if "aliases" not in cfg:
         return {}
     df = pd.read_csv(REPO_ROOT / cfg["aliases"], dtype=str).dropna()
-    return dict(zip(df["source_agency"].str.strip(), df["canonical_agency"].str.strip()))
+    return {key(src): key(dst) for src, dst in zip(df["source_agency"], df["canonical_agency"])}
 
 
 def canonical_agency(agency: pd.Series, aliases: dict[str, str]) -> pd.Series:
-    cleaned = agency.fillna("").astype(str).str.strip()
-    return cleaned.map(lambda name: aliases.get(name, name))
+    keys = agency.map(key)
+    return keys.map(lambda k: aliases.get(k, k))
 
 
 def assign_scopes(agency: pd.Series, scopes_dir: Path = SCOPES_DIR) -> pd.Series:
@@ -56,7 +63,7 @@ def assign_scopes(agency: pd.Series, scopes_dir: Path = SCOPES_DIR) -> pd.Series
     members: dict[str, set[str]] = {}
     for scope in NAMED_SCOPES:
         cfg = load_scope(scope, scopes_dir)
-        members[scope] = agency_names(cfg)
+        members[scope] = {key(name) for name in agency_names(cfg)}
         aliases.update(alias_map(cfg))
     canon = canonical_agency(agency, aliases)
 
