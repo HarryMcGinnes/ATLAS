@@ -1,12 +1,14 @@
-"""Scope configuration tests: scopes must not overlap, and the residual scope must be defined.
+"""Scope configuration tests: named scopes must not overlap, and the residual scope must be defined.
 
-These run without the data, so they are cheap enough for every commit.
+These read config only, so they run on every commit without the data.
 """
+from itertools import combinations
 from pathlib import Path
 
 import yaml
 
 SCOPES_DIR = Path("config/scopes")
+NAMED = ["health", "defence", "ato"]
 
 
 def load(name):
@@ -15,10 +17,9 @@ def load(name):
 
 def agency_names(cfg):
     if "agency_list" in cfg:
-        path = Path(cfg["agency_list"])
         return {
             line.strip()
-            for line in path.read_text(encoding="utf-8-sig").splitlines()
+            for line in Path(cfg["agency_list"]).read_text(encoding="utf-8-sig").splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         }
     return set(cfg.get("agencies", []))
@@ -29,16 +30,16 @@ def test_all_scope_files_present():
     assert {"health", "defence", "ato", "other_government"} <= names
 
 
-def test_health_and_ato_do_not_overlap():
-    health = agency_names(load("health"))
-    ato = agency_names(load("ato"))
-    assert not (health & ato), health & ato
+def test_named_scopes_do_not_overlap():
+    for a, b in combinations(NAMED, 2):
+        shared = agency_names(load(a)) & agency_names(load(b))
+        assert not shared, f"{a} and {b} share agencies: {sorted(shared)}"
 
 
 def test_residual_scope_excludes_every_named_scope():
     other = load("other_government")
     assert other.get("residual") is True
-    assert set(other["exclude_scopes"]) >= {"health", "defence", "ato"}
+    assert set(other["exclude_scopes"]) >= set(NAMED)
 
 
 def test_draft_scopes_are_not_live():
