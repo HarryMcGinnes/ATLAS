@@ -1,16 +1,17 @@
+"""Health silver step: select Health contracts and label their agency.
 
-
-from pathlib import Path
+Membership comes from config/scopes/health.yaml through atlas/scopes/scope.py, so the
+rule is defined in one place. Labels (agency_group) use the historical-rename aliases.
+"""
 import argparse
-import re
+import sys
+from pathlib import Path
 
 import pandas as pd
 
-
-def normalise(value):
-    if pd.isna(value):
-        return ""
-    return re.sub(r"\s+", " ", str(value).replace("\u00a0", " ").strip()).lower()
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT))
+from atlas.scopes.scope import alias_labels, assign_scopes, key, load_scope  # noqa: E402
 
 
 def main():
@@ -20,14 +21,6 @@ def main():
         default="data/silver/core/austender_contracts.parquet",
     )
     parser.add_argument(
-        "--agency-config",
-        default="health/config/health_agencies.txt",
-    )
-    parser.add_argument(
-        "--aliases",
-        default="config/health/agency_aliases.csv",
-    )
-    parser.add_argument(
         "--output",
         default="data/silver/industry/health/health_contracts.parquet",
     )
@@ -35,48 +28,26 @@ def main():
 
     df = pd.read_parquet(args.input)
 
-    agencies = [
-        line.strip()
-        for line in Path(args.agency_config).read_text(
-            encoding="utf-8-sig"
-        ).splitlines()
-        if line.strip() and not line.strip().startswith("#")
-    ]
-
-    aliases = pd.read_csv(
-        args.aliases, dtype=str, keep_default_na=False
-    )
-
-    alias_map = dict(zip(
-        aliases["source_agency"].map(normalise),
-        aliases["canonical_agency"]
-    ))
-
-    # ATLAS scope is authoritative; aliases extend it
-    # only to historical names of already included agencies.
-    scope = {normalise(name) for name in agencies}
-    canonical_scope = {
-        alias_map.get(name, name)
-        for name in scope
-    }
-
-    for source, canonical in alias_map.items():
-        if canonical in canonical_scope:
-            scope.add(source)
-
     agency_col = "01. Agency Name"
     raw_agency = df[agency_col].fillna("").astype(str)
-    normalised = raw_agency.map(normalise)
 
-    health = df.loc[normalised.isin(scope)].copy()
+    # Membership: defined once, in config/scopes/health.yaml.
+    health_mask = assign_scopes(raw_agency).eq("health")
+    health = df.loc[health_mask].copy()
 
     if health.empty:
         raise RuntimeError("Health filter returned zero contracts")
 
+    # Labels: map each historical or current name to its canonical agency.
+    labels = alias_labels(load_scope("health"))
     health["Agency Raw"] = raw_agency.loc[health.index]
-    health["agency_group"] = normalised.loc[
-        health.index
-    ].map(alias_map).fillna(health["Agency Raw"])
+    health["agency_group"] = raw_agency.loc[health.index].map(
+        lambda name: labels.get(key(name), name)
+    )
+
+    unlabelled = health["agency_group"].isna()
+    if unlabelled.any():
+        raise RuntimeError("Health rows without an agency label")
 
     health["Agency"] = health["agency_group"]
     health["is_health_scope"] = True
