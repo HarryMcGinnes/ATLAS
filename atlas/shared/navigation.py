@@ -12,6 +12,18 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 SCOPES = {
+    "health": {
+        "home_file": "index.html",
+        "home_label": "Federal Health",
+        "pages": [
+            ("AccentureHealthTAMOverview.html", "TAM overview", "overview"),
+            ("HealthCompetitiveIntelligence.html", "Competitive intelligence", "compare"),
+            ("HealthContractExplorer.html", "Contract explorer", "explorer"),
+            ("HealthAgencyIntelligence.html", "Agency intelligence", "agency"),
+        ],
+        "methodology_file": "Methodology.html",
+        "methodology_ready": True,
+    },
     "defence": {
         "home_file": "index.html",
         "home_label": "Defence",
@@ -45,7 +57,7 @@ def refreshed_label() -> str:
     return "Dashboard last refreshed: " + now.strftime("%d %b %Y %H:%M %Z")
 
 
-def nav_block(scope: str, page: str) -> str:
+def nav_block(scope: str, page: str, freshness: str | None = None) -> str:
     config = SCOPES[scope]
     links = [("ATLAS home", "../", "atlas"), (config["home_label"], config["home_file"], "home")]
     links += [(label, filename, ident) for filename, label, ident in config["pages"]]
@@ -59,16 +71,16 @@ def nav_block(scope: str, page: str) -> str:
         '<div class="atlas-site-top"><nav class="atlas-site-nav" aria-label="ATLAS navigation">'
         '<a class="atlas-site-brand" href="../">ATLAS</a>'
         f'<div class="atlas-site-links">{items}</div></nav>'
-        f'<div class="atlas-site-meta" aria-label="Data provenance">{refreshed_label()}</div>'
+        f'<div class="atlas-site-meta" aria-label="Data provenance">{freshness or refreshed_label()}</div>'
         "</div>"
     )
 
 
-def apply_navigation(html: str, scope: str, page: str) -> str:
+def apply_navigation(html: str, scope: str, page: str, freshness: str | None = None) -> str:
     """Return the page with the standard styles and navigation added."""
     if scope not in SCOPES:
         raise ValueError(f"No navigation defined for scope '{scope}'")
     if "</head>" not in html or "<body>" not in html:
         raise ValueError("Cannot place navigation: <head> or <body> missing")
     html = html.replace("</head>", CSS + "</head>", 1)
-    return html.replace("<body>", "<body>" + nav_block(scope, page), 1)
+    return html.replace("<body>", "<body>" + nav_block(scope, page, freshness), 1)
