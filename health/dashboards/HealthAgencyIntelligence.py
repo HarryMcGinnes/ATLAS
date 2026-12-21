@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from atlas.shared.navigation import apply_navigation, provenance_line
 from atlas.shared.labour_hire import labour_hire_mask
 from atlas.shared.contract_families import add_family_fields, apply_family_fy, count_families, drop_beyond_horizon, family_first, FAMILY_COL
 from health_active_contracts import add_contract_status
@@ -179,7 +180,7 @@ HTML = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 
 .atlas-status-toggle{display:flex;gap:5px;align-items:center;flex-wrap:nowrap}.atlas-status-toggle button{white-space:nowrap;padding:11px 12px}.atlas-status-toggle button.active{background:var(--purple);border-color:var(--purple);color:#fff}.atlas-status-toggle button:focus-visible{outline:3px solid #c99aff;outline-offset:2px}@media(max-width:560px){.atlas-status-field{width:100%}.atlas-status-toggle button{flex:1}}
 
-</style></head><body><header><nav><a class="brand" href="../">ATLAS</a><a href="index.html">Health home</a><a href="AccentureHealthTAMOverview.html">TAM overview</a><a href="HealthCompetitiveIntelligence.html">Competitive intelligence</a><a href="HealthContractExplorer.html">Contract explorer</a><a href="HealthAgencyIntelligence.html" aria-current="page">Agency intelligence</a><a href="Methodology.html">Methodology</a></nav></header><main>
+</style></head><body><main>
 <h1>Federal Health Agency Intelligence</h1><p class="sub">What agencies buy, who wins the work, and where suppliers compete. Built __STAMP__ (Australia/Sydney).</p>
 <div class="panel toolbar"><div class="field"><label for="agency">Agency</label><select id="agency"></select></div><div class="field" style="flex:0 1 225px;min-width:190px"><label for="fyFilter">Financial year</label><select id="fyFilter" aria-label="Financial year"></select></div><div class="field atlas-status-field" style="flex:0 1 auto;min-width:240px"><label>Contract status</label><div class="atlas-status-toggle" role="group" aria-label="Contract status"><button type="button" id="statusAll" class="active" aria-pressed="true">All contracts</button><button type="button" id="statusActive" aria-pressed="false">Active contracts</button></div></div><div class="modes"><button id="tam" aria-pressed="false">Accenture TAM</button><button id="all" class="active" aria-pressed="true">All Federal Health Market</button><button id="clear">Clear filters</button></div></div>
 <div class="kpis"><div class="kpi"><span>Agency contract value</span><strong id="value">–</strong></div><div class="kpi"><span>Contracts</span><strong id="contracts">–</strong></div><div class="kpi"><span>Suppliers</span><strong id="suppliers">–</strong></div><div class="kpi"><span>Largest supplier share</span><strong id="topshare">–</strong></div></div>
@@ -244,7 +245,8 @@ def main():
     stamp=datetime.now(ZoneInfo('Australia/Sydney')).strftime('%d %b %Y %H:%M %Z')
     rendered=HTML.replace('__STAMP__',html.escape(stamp)).replace('__DATA__',json.dumps(data,ensure_ascii=False,allow_nan=False).replace('<','\\u003c'))
     out=Path(args.output_dir);out.mkdir(parents=True,exist_ok=True)
-    path=out/'HealthAgencyIntelligence.html';path.write_text(atlas_option_a_style(rendered, 'agency'),encoding='utf-8')
+    rendered=apply_navigation(atlas_option_a_style(rendered, 'agency'),'health','agency',freshness=provenance_line(df))
+    path=out/'HealthAgencyIntelligence.html';path.write_text(rendered,encoding='utf-8')
     print(f'Health Agency Intelligence: {path}')
     for mode in ("tam", "all"):
         d = data[mode]

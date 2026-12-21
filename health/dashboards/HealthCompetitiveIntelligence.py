@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from atlas.shared.navigation import apply_navigation, provenance_line
 from atlas.shared.contract_families import add_family_fields, apply_family_fy, count_families, drop_beyond_horizon, FAMILY_COL
 from health_active_contracts import add_contract_status
 from health_agency_groups import add_agency_groups, write_agency_audit
@@ -107,7 +108,7 @@ main{max-width:1500px;margin:auto;padding:27px 22px 65px}h1{font-size:33px;margi
 .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.two .panel{margin:16px 0}.chart{min-height:360px}.leaderboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}.leaderboard-card{border:1px solid #e3e7ed;border-radius:13px;padding:15px;min-width:0}.leaderboard-card h3{font-size:16px;margin:0 0 4px}.lb-sub{font-size:11px;color:#64748b;margin-bottom:13px}.leader-row{display:grid;grid-template-columns:34px minmax(110px,1fr) minmax(80px,1.3fr) 56px;gap:10px;align-items:center;min-height:29px;border-radius:7px;padding:3px 7px;font-size:12px}.leader-row.focus{background:#f9f0ff}.leader-row.compare{outline:1px solid #a9c9eb}.lb-rank{font-weight:800;color:#475569}.lb-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.lb-track{background:#edf0f5;border-radius:10px;height:12px;overflow:hidden}.lb-track i{display:block;height:100%;border-radius:10px;background:#607284}.leader-row.focus .lb-track i{background:#a100ff}.leader-row.compare .lb-track i{background:#0041a9}.lb-share{text-align:right;font-weight:800;white-space:nowrap}.lb-separator{text-align:center;color:#94a3b8;letter-spacing:.25em;padding:2px}.no-data{font-size:12px;color:#667085}.summary-stripe{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:15px}.summary-stripe>div{background:#faf8fd;border:1px solid #ede6f3;border-radius:10px;padding:13px}.summary-stripe span{display:block;color:#667085;font-size:11px}.summary-stripe b{display:block;font-size:22px;margin-top:8px}
 table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:11px;border-bottom:1px solid #eee9f2;text-align:right}th:first-child,td:first-child{text-align:left}th{background:#f9f7fc}tbody tr:hover{background:#faf8fd}.table-scroll{max-height:540px;overflow:auto}.table-scroll thead{position:sticky;top:0;z-index:1}td button{border:none;background:transparent;color:#6b229a;text-align:left;padding:0;font-weight:700}
 @media(max-width:1000px){.cards,.two,.leaderboard-grid{grid-template-columns:1fr}.controls{position:static}.supplier-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:550px){main{padding:20px 13px}.supplier-grid,.summary-stripe{grid-template-columns:1fr}.leader-row{grid-template-columns:28px minmax(65px,1fr) minmax(60px,1fr) 48px;gap:5px}}
-</style></head><body><header><nav aria-label="ATLAS Health navigation"><a class="brand" href="../">ATLAS</a><a href="index.html">Health home</a><a href="AccentureHealthTAMOverview.html">TAM overview</a><a href="HealthCompetitiveIntelligence.html" aria-current="page">Competitive intelligence</a><a href="HealthContractExplorer.html">Contract explorer</a><a href="HealthAgencyIntelligence.html">Agency intelligence</a><a href="Methodology.html">Methodology</a></nav></header>
+</style></head><body>
 <main><div class="eyebrow">FEDERAL HEALTH INTELLIGENCE / COMPETITIVE INTELLIGENCE</div><h1>Health Competitive Intelligence</h1><p class="sub">Compare supplier positions, strengths and agency relationships across Federal Health. Built __STAMP__ (Australia/Sydney).</p>
 <section class="panel controls" aria-label="Dashboard filters">
 <div class="field"><label for="agency">Agency</label><select id="agency"></select></div>
@@ -182,6 +183,7 @@ def main():
     audit=write_agency_audit(df, AGENCY_AUDIT_DIR / 'HealthAgencyGroupingAudit.csv')
     stamp=datetime.now(ZoneInfo('Australia/Sydney')).strftime('%d %b %Y %H:%M %Z')
     html_page=PAGE.replace('__DATA__',json.dumps(data,ensure_ascii=False,allow_nan=False).replace('<','\\u003c')).replace('__STAMP__',html.escape(stamp)).replace('__AS_AT__',html.escape(data['as_at']))
+    html_page=apply_navigation(html_page,'health','compare',freshness=provenance_line(df))
     path=out/'HealthCompetitiveIntelligence.html';path.write_text(html_page,encoding='utf-8')
     print(f'Health Competitive Intelligence: {path}')
     print(f'Health grouping audit: {audit}')
